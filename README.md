@@ -3,19 +3,14 @@
 **Live Demo:** https://studyloop-ruby.vercel.app/  
 **Track:** ForgeHacks December 2026 · *AI + Education*
 
-StudyLoop turns passive lecture notes and PDFs into an **evidence-first conceptual spaced-repetition loop**. Instead of keyword flashcards, it extracts page-cited atomic concepts, asks mastery-calibrated free-text questions, measures **Confidence vs. Actual Understanding** to catch Blind Spots, runs a **1-turn Socratic Repair Loop** before spoiling answers, and updates an exact-timestamp SuperMemo **SM-2** schedule.
+**Catch the mistakes you’re sure you got right.** Explain a concept in your own words, compare your confidence with the evidence, and see when to review it.
 
----
+## Judge quickstart
 
-## 15-Second Judge Quickstart
-
-1. Open **https://studyloop-ruby.vercel.app/** (no login required).
-2. Click **Load Sample Lecture (OS 301)** — loads 7 concepts across 4 pages (clearly tagged `Sample History` on seeded reviews).
-3. Pick your **Confidence (`1–5`)** before answering.
-4. Try typing a plausible-sounding wrong answer on *Demand Paging & Page Faults* (e.g., *"A page fault is a hardware failure that crashes the process"*) with confidence `5`:
-   - StudyLoop hides the **Source Excerpt**, shows which rubric points were hit, gives a **1-sentence Socratic hint**, and lets you **Try Once More** (or **Reveal & Finish**).
-   - A confident-but-wrong **Blind Spot ⚠️** schedules an urgent **`6h`** review (`In 6h`, not immediately re-queued).
-5. Override the AI's `0–5` rating if you disagree (`AI: X/5 · Override: Y/5`), save to SM-2, and check the **Dashboard** for the **4-Quadrant Calibration Matrix**, **14-Day Local Forecast**, and **Deduplicated Misconceptions**.
+1. Open the [live app](https://studyloop-ruby.vercel.app/) and choose **Load Sample Lecture (OS 301)**. Seven cards include three seeded reviews labeled **Sample History**.
+2. On **Demand Paging & Page Faults**, select **5 Certain** and try “A page fault always means the RAM chip failed.”
+3. A low score at high confidence flags a **Blind Spot**. Compare the proposed review with the ordinary one-day interval. Try an override, then restore the original rating and save. The six-hour review belongs in **Upcoming** until it is due.
+4. On a partial answer, use the hint and retry once. Neutral topic labels keep verdicts hidden until final feedback. Check the source and each scored idea after the retry.
 
 *(To test PDF ingestion, click **Ingest** and upload any selectable-text PDF ≤ 10 MB.)*
 
@@ -24,8 +19,8 @@ StudyLoop turns passive lecture notes and PDFs into an **evidence-first conceptu
 ## Why This Isn't a Thin Wrapper
 
 - **Deterministic SM-2 with exact `dueAt` timestamps (`src/lib/sm2.ts`)**: Real easiness factor, repetitions, intervals, Blind Spot `-0.15` EF penalty + `6h` urgent interval, strict `dueAt <= Date.now()` due gating, and local-calendar-day 14-day forecast grouping.
-- **Chain-of-Evidence Grading (`src/lib/llm.ts`, `src/lib/schemas.ts`)**: Strict Zod schemas force the model to emit per-criterion `evidenceChecks`, canonical `misconceptions`, and a non-spoiling `socraticHint` *before* emitting the `0–5` grade.
-- **Prompt-Injection Isolation**: Untrusted PDF notes, rubrics, known misconceptions, and student answers are XML-escaped inside `<lecture_notes>`, `<rubric>`, `<known_misconceptions>`, and `<student_answer>` delimiters. Prompt-injection and off-topic attempts skip Socratic Repair and are excluded from academic analytics.
+- **Question-specific grading** — Each question part carries a validated rubric ID. Both attempts use the same subset. The grading prompt excludes the student's confidence, and the scheduler compares review intervals with and without confidence. Schema checks validate IDs and response shape. Students can challenge the model's judgment.
+- **Prompt-Injection Isolation**: Untrusted PDF notes, rubrics, known misconceptions, and student answers are XML-escaped inside `<lecture_notes>`, `<rubric>`, `<known_misconceptions>`, and `<student_answer>` delimiters. Prompt-injection and off-topic attempts skip Socratic Repair and are excluded from the recurring misconception list.
 - **Self-Improving Misconception Deduplication (`src/lib/study-engine.ts`)**: Canonical keys + fuzzy equivalence merging collapse reworded repeats (e.g., *"Page fault means program crash or hardware defect"* + *"Page faults indicate hardware failure and crashes"*) into one recurring entry (`2×`) fed back into future prompts.
 - **Anti-Leak Socratic Repair (`src/components/StudySessionView.tsx`)**: Entering 1-turn repair automatically collapses and hides the source quote and rubric hint until the student retries or clicks **Reveal & Finish**.
 - **Human-in-the-Loop Audit Trail**: Original AI grades remain distinct from student overrides (`AI: 5/5 · Override: 4/5`) in both review cards and the Mastery Dashboard.
@@ -55,7 +50,7 @@ flowchart LR
 
 ## Deliberate Non-Goals (v1)
 
-- **No auth / user accounts / hosted DB**: Zero login wall lets hackathon judges experience the full loop in under 15 seconds while keeping personal notes private on-device.
+- **No auth / user accounts / hosted DB**: Review history stays in this browser. Live extraction and grading send relevant content to the server and model provider. Use non-sensitive material.
 - **No keyword-only auto-grading shortcuts**: Even in Demo Mode (when no API key is configured), the UI explicitly badges `"Demo Mode — Add API key for live LLM"` and uses semantic paraphrase clusters + misconception detectors rather than exact keyword matching.
 - **No multi-turn chatbot drift**: StudyLoop caps repair to **1 focused Socratic turn** so learners spend time recalling, not chatting.
 
