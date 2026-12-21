@@ -591,7 +591,7 @@ export function StudySessionView({
             <div className="mt-5">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-[11px] font-semibold uppercase tracking-wider text-[#78716C]">
-                  Conceptual Prompt
+                  {phase === "socratic_repair" ? "One more try" : "Conceptual Prompt"}
                 </span>
 
                 {/* Hide source citation & rubric hint during Socratic Repair to prevent answer leaks */}
@@ -621,12 +621,17 @@ export function StudySessionView({
                   </div>
                 ) : (
                   <span className="text-[11px] font-medium text-[#B45309]">
-                    Source excerpt hidden during Socratic repair
+                    Question and source hidden until feedback
                   </span>
                 )}
               </div>
 
-              {isLoadingQuestion ? (
+              {/* Even a valid "why" question can state the outcome in its premise. */}
+              {phase === "socratic_repair" ? (
+                <p className="mt-2.5 font-editorial text-xl leading-relaxed text-[#18181B]">
+                  Use the hint to revise your explanation in your own words.
+                </p>
+              ) : isLoadingQuestion ? (
                 <div className="mt-3 flex items-center gap-2 py-3 text-sm text-[#78716C]">
                   <Loader2 className="h-4 w-4 animate-spin text-[#1F6F50]" />
                   Calibrating question to your mastery tier…
