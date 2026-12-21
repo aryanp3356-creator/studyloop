@@ -25,7 +25,7 @@ async function createSamplePdfBuffer() {
 
 async function main() {
   const browser = await chromium.launch({
-    executablePath: "/usr/bin/google-chrome",
+    channel: "chrome",
     headless: true,
     args: ["--no-sandbox", "--disable-setuid-sandbox"],
   });
@@ -105,17 +105,14 @@ async function main() {
     );
     await page.click("#btn-submit-answer");
 
-    // Verify Socratic Repair auto-collapses source excerpt & uses honest grade 1-2 copy
+    // Until reveal, no verdict, direction, or per-criterion feedback is visible.
     await page.waitForSelector("#socratic-repair-panel");
-    const repairText = (await page.textContent("#socratic-repair-panel")) || "";
-    assert(
-      repairText.includes("Missed the core concept"),
-      `Expected 'Missed the core concept' copy on grade 1-2, got: ${repairText}`
-    );
-    assert(
-      !repairText.includes("Almost there"),
-      `Did not expect 'Almost there' copy on grade 1-2`
-    );
+    const repairText = await page.innerText("#socratic-repair-panel");
+    assert.match(repairText, /Try once more with a hint/);
+    assert.doesNotMatch(repairText, /Hit:|Refine:|Missed the core concept|Almost there/);
+    const topics = await page.innerText("#repair-topics");
+    assert.match(topics, /Fault classification/);
+    assert.doesNotMatch(topics, /Normal trap|segfault|MISSED|PARTIAL|HIT/i);
     assert.equal(
       await page.locator("#source-excerpt-box").count(),
       0,
@@ -137,6 +134,12 @@ async function main() {
       preview?.includes("6h (urgent)"),
       `Expected 6h (urgent) preview, got: ${preview}`
     );
+    const explanation = page.locator("#interval-explanation");
+    assert.match(await explanation.innerText(), /5\/5 sure.*from 1 day to 6h/);
+    await page.click("#btn-grade-4");
+    assert.equal(await explanation.count(), 0);
+    await page.click("#btn-grade-1");
+    assert.match(await explanation.innerText(), /rated 1\/5.*from 1 day to 6h/);
     await page.click("#btn-save-sm2-next");
 
     // Verify next card loaded with non-empty question & skipped future 6h Blind Spot
@@ -162,7 +165,13 @@ async function main() {
       `Expected 6h Blind Spot queue badge to show 'In 6h', got: ${pfQueueText}`
     );
 
-    // 5. Verify reload persistence keeps 6h Blind Spot NOT due
+    // 5. Emulate a v1 deck with no sample flags alongside a real attempt.
+    await page.evaluate(() => {
+      const key = "studyloop.concepts.v1";
+      const stored = JSON.parse(localStorage.getItem(key));
+      for (const card of stored) for (const attempt of card.attempts) delete attempt.isSample;
+      localStorage.setItem(key, JSON.stringify(stored));
+    });
     await page.reload({ waitUntil: "domcontentloaded" });
     await page.waitForSelector('[data-queue-concept-id="sample-page-faults"]');
     assert.equal(
@@ -223,6 +232,7 @@ async function main() {
     await page.click("#nav-tab-dashboard");
     await page.waitForSelector("#mastery-dashboard");
     await page.waitForSelector("#sample-history-badge");
+    assert.match(await page.innerText("#sample-history-badge"), /3 Sample History/);
     await page.waitForSelector("#recent-overrides-list");
 
     const upcomingItem = page.locator('[data-upcoming-item="sample-page-faults"]');
