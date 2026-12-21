@@ -1,13 +1,16 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  AlertCircle,
   AlertTriangle,
   ArrowRight,
+  BarChart3,
   BookMarked,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
+  Clock,
   HelpCircle,
   Loader2,
   MessageSquareWarning,
@@ -57,6 +60,7 @@ interface StudySessionViewProps {
   }) => void;
   onLoadSampleLecture: () => void;
   onNavigateIngest: () => void;
+  onNavigateDashboard: () => void;
 }
 
 const DEPTH_BADGE_STYLES: Record<
@@ -92,6 +96,7 @@ export function StudySessionView({
   onSaveAttempt,
   onLoadSampleLecture,
   onNavigateIngest,
+  onNavigateDashboard,
 }: StudySessionViewProps) {
   const sortedQueue = useMemo(() => sortDueQueue(concepts), [concepts]);
   const dueConcepts = useMemo(
@@ -99,16 +104,24 @@ export function StudySessionView({
     [sortedQueue]
   );
 
+  // If selectedConceptId is explicitly provided, show it (supports manual early drill).
+  // If null, show the "All caught up" state when no cards are due.
   const activeConcept = useMemo(() => {
     if (selectedConceptId) {
-      const found = concepts.find((c) => c.id === selectedConceptId);
-      if (found) return found;
+      return concepts.find((c) => c.id === selectedConceptId) ?? null;
     }
-    return sortedQueue[0] ?? null;
-  }, [concepts, selectedConceptId, sortedQueue]);
+    return null;
+  }, [concepts, selectedConceptId]);
+
+  const soonestUpcoming = useMemo(() => {
+    const scheduled = sortedQueue.filter((c) => !getCardStatus(c.schedule).isDue);
+    return scheduled[0] ?? null;
+  }, [sortedQueue]);
 
   const [questionData, setQuestionData] = useState<GeneratedQuestion | null>(null);
   const [isLoadingQuestion, setIsLoadingQuestion] = useState(false);
+  const [questionError, setQuestionError] = useState<string | null>(null);
+
   const [showCitation, setShowCitation] = useState(false);
   const [showHint, setShowHint] = useState(false);
 
@@ -129,21 +142,90 @@ export function StudySessionView({
   const [overrideGrade, setOverrideGrade] = useState<Grade>(3);
   const [overrideReason, setOverrideReason] = useState<string>("");
 
-  // Load adaptive question whenever activeConcept changes
-  useEffect(() => {
-    let cancelled = false;
-    async function loadQ() {
-      await Promise.resolve();
-      if (cancelled) return;
+  const requestIdRef = useRef(0);
+  const abortControllerRef = useRef<AbortController | null>(null);
 
-      if (!activeConcept) {
-        setQuestionData(null);
-        setIsLoadingQuestion(false);
-        return;
+  const fetchQuestionForConcept = useCallback(async (concept: StudyConcept) => {
+    abortControllerRef.current?.abort();
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
+    const reqId = ++requestIdRef.current;
+
+    setIsLoadingQuestion(true);
+    setQuestionError(null);
+    setQuestionData(null);
+
+    const depth = getAdaptiveQuestionDepth(getMasteryTier(concept));
+
+    const tryOnce = async (): Promise<GeneratedQuestion> => {
+      const res = await fetch("/api/question", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ concept, depthTier: depth }),
+        signal: controller.signal,
+      });
+      const data = (await res.json()) as Partial<GeneratedQuestion> & {
+        error?: string;
+      };
+      if (!res.ok) {
+        throw new Error(data.error || `HTTP ${res.status}`);
+      }
+      const trimmedQ =
+        typeof data.question === "string" ? data.question.trim() : "";
+      if (!trimmedQ) {
+        throw new Error("Question generator returned empty text.");
+      }
+      return {
+        question: trimmedQ,
+        depthTier: data.depthTier ?? depth,
+        targetMisconceptionFocus: data.targetMisconceptionFocus ?? null,
+        hint:
+          typeof data.hint === "string" && data.hint.trim()
+            ? data.hint.trim()
+            : concept.rubric.map((r) => r.criterion).join(" · "),
+        rubricPointIdsTargeted: Array.isArray(data.rubricPointIdsTargeted)
+          ? data.rubricPointIdsTargeted
+          : concept.rubric.map((r) => r.id),
+        mode: data.mode === "live" ? "live" : "demo",
+        provider: data.provider || "local-heuristic",
+      };
+    };
+
+    try {
+      let generated: GeneratedQuestion;
+      try {
+        generated = await tryOnce();
+      } catch (firstErr) {
+        if (controller.signal.aborted || reqId !== requestIdRef.current) return;
+        // Automatic single retry on empty/failed generation
+        generated = await tryOnce().catch((secondErr) => {
+          throw secondErr instanceof Error ? secondErr : firstErr;
+        });
       }
 
-      setIsLoadingQuestion(true);
+      if (controller.signal.aborted || reqId !== requestIdRef.current) return;
+      setQuestionData(generated);
+      setQuestionError(null);
+    } catch (err) {
+      if (controller.signal.aborted || reqId !== requestIdRef.current) return;
       setQuestionData(null);
+      setQuestionError(
+        err instanceof Error
+          ? err.message
+          : "Could not generate a question right now."
+      );
+    } finally {
+      if (!controller.signal.aborted && reqId === requestIdRef.current) {
+        setIsLoadingQuestion(false);
+      }
+    }
+  }, []);
+
+  // Load adaptive question whenever activeConcept changes
+  useEffect(() => {
+    let active = true;
+    Promise.resolve().then(() => {
+      if (!active) return;
       setPhase("answering");
       setAnswerText("");
       setRepairAnswerText("");
@@ -157,63 +239,37 @@ export function StudySessionView({
       setShowCitation(false);
       setShowHint(false);
 
-      try {
-        const tier = getMasteryTier(activeConcept);
-        const depth = getAdaptiveQuestionDepth(tier);
-        const res = await fetch("/api/question", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ concept: activeConcept, depthTier: depth }),
-        });
-        const data = await res.json();
-        if (!cancelled && res.ok) {
-          setQuestionData(data);
-        }
-      } catch {
-        if (!cancelled) {
-          const depth = getAdaptiveQuestionDepth(getMasteryTier(activeConcept));
-          setQuestionData({
-            question: `Explain the core mechanism of ${activeConcept.title} in your own words.`,
-            depthTier: depth,
-            targetMisconceptionFocus:
-              activeConcept.pastMisconceptions[0]?.label ?? null,
-            hint: activeConcept.rubric.map((r) => r.criterion).join(" · "),
-            rubricPointIdsTargeted: activeConcept.rubric.map((r) => r.id),
-            mode: "demo",
-            provider: "local-heuristic",
-          });
-        }
-      } finally {
-        if (!cancelled) setIsLoadingQuestion(false);
+      if (!activeConcept) {
+        abortControllerRef.current?.abort();
+        setQuestionData(null);
+        setQuestionError(null);
+        setIsLoadingQuestion(false);
+        return;
       }
-    }
 
-    loadQ();
+      fetchQuestionForConcept(activeConcept);
+    });
+
     return () => {
-      cancelled = true;
+      active = false;
+      abortControllerRef.current?.abort();
     };
-  }, [activeConcept?.id, activeConcept?.attempts.length]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [activeConcept?.id, fetchQuestionForConcept]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  async function handleRegenerateQuestion() {
+  function handleRetryQuestion() {
     if (!activeConcept) return;
-    setIsLoadingQuestion(true);
-    try {
-      const depth = getAdaptiveQuestionDepth(getMasteryTier(activeConcept));
-      const res = await fetch("/api/question", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ concept: activeConcept, depthTier: depth }),
-      });
-      if (res.ok) {
-        setQuestionData(await res.json());
-      }
-    } finally {
-      setIsLoadingQuestion(false);
-    }
+    fetchQuestionForConcept(activeConcept);
   }
 
   async function handleInitialSubmit() {
-    if (!activeConcept || !questionData) return;
+    if (
+      !activeConcept ||
+      !questionData ||
+      !questionData.question.trim() ||
+      questionError
+    ) {
+      return;
+    }
     if (!studentConfidence) {
       setConfidenceReminder(true);
       return;
@@ -243,8 +299,17 @@ export function StudySessionView({
       const grading = data as GradingResult;
       setInitialGrading(grading);
 
-      if (grading.grade < 4) {
-        // Enter 1-Turn Socratic Repair Loop without spoiling the full correction
+      // Skip Socratic Repair for prompt injection, off-topic, insufficient, or grade 0 responses
+      const shouldSkipRepair =
+        Boolean(grading.isPromptInjection) ||
+        grading.status !== "graded" ||
+        grading.grade === 0 ||
+        grading.grade >= 4;
+
+      if (!shouldSkipRepair) {
+        // Prevent Socratic Repair from leaking answers: auto-collapse source quote & hint
+        setShowCitation(false);
+        setShowHint(false);
         setPhase("socratic_repair");
         setRepairAnswerText("");
       } else {
@@ -386,11 +451,66 @@ export function StudySessionView({
       ? classifyCalibration(studentConfidence, overrideGrade)
       : null;
 
+  const questionReady =
+    Boolean(questionData && questionData.question.trim().length > 0) &&
+    !isLoadingQuestion &&
+    !questionError;
+
+  const repairHeaderText =
+    initialGrading && initialGrading.grade <= 2
+      ? "1-Turn Socratic Repair · Missed the core concept — try once more with a hint"
+      : "1-Turn Socratic Repair · Almost there — refine your thinking";
+
   return (
     <div className="grid gap-6 lg:grid-cols-[1fr_300px]">
       {/* Main Study Stage */}
       <div className="space-y-5">
-        {activeConcept && (
+        {!activeConcept ? (
+          <div
+            id="all-caught-up-card"
+            className="rounded-xl border border-[#D3E5DC] bg-white p-10 text-center shadow-[0_1px_2px_rgba(24,24,27,0.04)]"
+          >
+            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full border border-[#D3E5DC] bg-[#F1F8F4] text-[#1F6F50]">
+              <CheckCircle2 className="h-5 w-5" />
+            </div>
+            <h1 className="mt-4 font-editorial text-2xl font-medium text-[#18181B]">
+              You’re caught up for now
+            </h1>
+            <p className="mx-auto mt-2 max-w-md text-sm text-[#57534E]">
+              Every concept has an exact SM-2 review timestamp in the future.
+              {soonestUpcoming && (
+                <>
+                  {" "}
+                  Next up: <strong>{soonestUpcoming.title}</strong>{" "}
+                  <span className="font-mono-metric font-medium text-[#18181B]">
+                    ({getCardStatus(soonestUpcoming.schedule).relativeLabel})
+                  </span>
+                  .
+                </>
+              )}
+            </p>
+            <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+              <button
+                type="button"
+                onClick={onNavigateDashboard}
+                className="inline-flex items-center gap-2 rounded-lg bg-[#1F6F50] px-4 py-2.5 text-sm font-medium text-white transition hover:bg-[#195940] cursor-pointer"
+              >
+                <BarChart3 className="h-4 w-4" />
+                View Mastery Dashboard
+              </button>
+              {soonestUpcoming && (
+                <button
+                  type="button"
+                  onClick={() => onSelectConcept(soonestUpcoming.id)}
+                  className="inline-flex items-center gap-2 rounded-lg border border-[#E6E1D6] bg-[#FAF8F4] px-4 py-2.5 text-sm font-medium text-[#18181B] transition hover:bg-[#F3EFE6] cursor-pointer"
+                >
+                  <Clock className="h-4 w-4 text-[#57534E]" />
+                  Practice Early
+                </button>
+              )}
+            </div>
+          </div>
+        ) : (
           <article className="rounded-xl border border-[#E6E1D6] bg-white p-6 shadow-[0_1px_2px_rgba(24,24,27,0.04)]">
             {/* Card Meta Header */}
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#EFECE4] pb-4">
@@ -418,6 +538,12 @@ export function StudySessionView({
                       ].label
                     }
                   </span>
+                  {activeConcept.attempts.some((a) => a.isSample) &&
+                    !activeConcept.attempts.some((a) => !a.isSample) && (
+                      <span className="rounded border border-[#E6E1D6] bg-[#FAF8F4] px-1.5 py-0.5 text-[10px] font-medium text-[#78716C]">
+                        Sample History
+                      </span>
+                    )}
                 </div>
                 <h1 className="mt-1.5 font-editorial text-2xl font-medium tracking-tight text-[#18181B]">
                   {activeConcept.title}
@@ -459,34 +585,68 @@ export function StudySessionView({
                 <span className="text-[11px] font-semibold uppercase tracking-wider text-[#78716C]">
                   Conceptual Prompt
                 </span>
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setShowHint((v) => !v)}
-                    className="inline-flex items-center gap-1 text-xs font-medium text-[#57534E] transition hover:text-[#18181B] cursor-pointer"
-                  >
-                    <HelpCircle className="h-3.5 w-3.5" />
-                    {showHint ? "Hide Rubric Focus" : "Rubric Focus"}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setShowCitation((v) => !v)}
-                    className="inline-flex items-center gap-1 text-xs font-medium text-[#1D4ED8] transition hover:underline cursor-pointer"
-                  >
-                    Source Quote (p.{activeConcept.pageNumber})
-                    {showCitation ? (
-                      <ChevronUp className="h-3.5 w-3.5" />
-                    ) : (
-                      <ChevronDown className="h-3.5 w-3.5" />
-                    )}
-                  </button>
-                </div>
+
+                {/* Hide source citation & rubric hint during Socratic Repair to prevent answer leaks */}
+                {phase !== "socratic_repair" ? (
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setShowHint((v) => !v)}
+                      className="inline-flex items-center gap-1 text-xs font-medium text-[#57534E] transition hover:text-[#18181B] cursor-pointer"
+                    >
+                      <HelpCircle className="h-3.5 w-3.5" />
+                      {showHint ? "Hide Rubric Focus" : "Rubric Focus"}
+                    </button>
+                    <button
+                      id="btn-toggle-citation"
+                      type="button"
+                      onClick={() => setShowCitation((v) => !v)}
+                      className="inline-flex items-center gap-1 text-xs font-medium text-[#1D4ED8] transition hover:underline cursor-pointer"
+                    >
+                      Source Quote (p.{activeConcept.pageNumber})
+                      {showCitation ? (
+                        <ChevronUp className="h-3.5 w-3.5" />
+                      ) : (
+                        <ChevronDown className="h-3.5 w-3.5" />
+                      )}
+                    </button>
+                  </div>
+                ) : (
+                  <span className="text-[11px] font-medium text-[#B45309]">
+                    Source excerpt hidden during Socratic repair
+                  </span>
+                )}
               </div>
 
               {isLoadingQuestion ? (
                 <div className="mt-3 flex items-center gap-2 py-3 text-sm text-[#78716C]">
                   <Loader2 className="h-4 w-4 animate-spin text-[#1F6F50]" />
                   Calibrating question to your mastery tier…
+                </div>
+              ) : questionError ? (
+                <div
+                  id="question-error-card"
+                  role="alert"
+                  className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[#FCA5A5] bg-[#FEF2F2] p-3.5 text-sm text-[#991B1B]"
+                >
+                  <div className="flex items-start gap-2">
+                    <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                    <div>
+                      <div className="font-semibold">
+                        Failed to generate a prompt
+                      </div>
+                      <p className="text-xs">{questionError}</p>
+                    </div>
+                  </div>
+                  <button
+                    id="btn-retry-question"
+                    type="button"
+                    onClick={handleRetryQuestion}
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-[#991B1B] px-3 py-1.5 text-xs font-medium text-white transition hover:bg-[#7F1D1D] cursor-pointer"
+                  >
+                    <RefreshCw className="h-3.5 w-3.5" />
+                    Retry
+                  </button>
                 </div>
               ) : (
                 <p
@@ -497,15 +657,18 @@ export function StudySessionView({
                 </p>
               )}
 
-              {showHint && questionData && (
+              {phase !== "socratic_repair" && showHint && questionData && (
                 <div className="mt-3 rounded-lg border border-[#E6E1D6] bg-[#FAF8F4] px-3.5 py-2.5 text-xs text-[#57534E]">
                   <strong className="text-[#18181B]">Hint:</strong>{" "}
                   {questionData.hint}
                 </div>
               )}
 
-              {showCitation && (
-                <blockquote className="mt-3 rounded-lg border border-[#DBEAFE] bg-[#F8FAFF] px-4 py-3 text-xs leading-relaxed text-[#334155]">
+              {phase !== "socratic_repair" && showCitation && (
+                <blockquote
+                  id="source-excerpt-box"
+                  className="mt-3 rounded-lg border border-[#DBEAFE] bg-[#F8FAFF] px-4 py-3 text-xs leading-relaxed text-[#334155]"
+                >
                   <div className="mb-1 font-mono-metric text-[11px] font-semibold text-[#1D4ED8]">
                     Source Excerpt · Page {activeConcept.pageNumber}
                   </div>
@@ -517,7 +680,6 @@ export function StudySessionView({
             {/* PHASE 1: Answering + Confidence Calibration Picker */}
             {phase === "answering" && (
               <div className="mt-6 space-y-4">
-                {/* Confidence Calibration Selector */}
                 <div
                   className={`rounded-lg border p-3.5 transition ${
                     confidenceReminder
@@ -573,15 +735,13 @@ export function StudySessionView({
                 </div>
 
                 <div>
-                  <label
-                    htmlFor="textarea-student-answer"
-                    className="sr-only"
-                  >
+                  <label htmlFor="textarea-student-answer" className="sr-only">
                     Your conceptual explanation
                   </label>
                   <textarea
                     id="textarea-student-answer"
                     rows={5}
+                    disabled={!questionReady}
                     value={answerText}
                     onChange={(e) => setAnswerText(e.target.value)}
                     onKeyDown={(e) => {
@@ -591,7 +751,7 @@ export function StudySessionView({
                       }
                     }}
                     placeholder="Explain the mechanism in your own words (paraphrasing is encouraged; avoid copying buzzwords without explaining how they work)…"
-                    className="w-full rounded-lg border border-[#E6E1D6] bg-[#FAF8F4] p-3.5 text-sm leading-relaxed text-[#18181B] placeholder:text-[#A8A29E] focus:border-[#1F6F50] focus:bg-white focus:outline-none"
+                    className="w-full rounded-lg border border-[#E6E1D6] bg-[#FAF8F4] p-3.5 text-sm leading-relaxed text-[#18181B] placeholder:text-[#A8A29E] focus:border-[#1F6F50] focus:bg-white focus:outline-none disabled:opacity-60"
                   />
                 </div>
 
@@ -604,7 +764,7 @@ export function StudySessionView({
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <button
                     type="button"
-                    onClick={handleRegenerateQuestion}
+                    onClick={handleRetryQuestion}
                     disabled={isLoadingQuestion}
                     className="inline-flex items-center gap-1.5 text-xs font-medium text-[#57534E] transition hover:text-[#18181B] cursor-pointer"
                   >
@@ -616,7 +776,7 @@ export function StudySessionView({
                     id="btn-submit-answer"
                     type="button"
                     onClick={handleInitialSubmit}
-                    disabled={isGrading || isLoadingQuestion || !answerText.trim()}
+                    disabled={isGrading || !questionReady || !answerText.trim()}
                     className="inline-flex items-center gap-2 rounded-lg bg-[#1F6F50] px-5 py-2.5 text-sm font-medium text-white shadow-sm transition hover:bg-[#195940] disabled:opacity-45 cursor-pointer"
                   >
                     {isGrading ? (
@@ -640,7 +800,7 @@ export function StudySessionView({
                   <div className="flex items-center gap-2">
                     <RotateCcw className="h-4 w-4 text-[#B45309]" />
                     <h2 className="text-sm font-semibold text-[#92400E]">
-                      1-Turn Socratic Repair · Almost there — refine your thinking
+                      {repairHeaderText}
                     </h2>
                   </div>
                   <span className="rounded border border-[#FDE68A] bg-[#FEF3C7] px-2 py-0.5 font-mono-metric text-[11px] font-medium text-[#92400E]">
@@ -649,7 +809,7 @@ export function StudySessionView({
                   </span>
                 </div>
 
-                {/* Show what was hit vs what needs attention WITHOUT spoiling full correction */}
+                {/* Hit vs Refine status chips (never reveals keyIdea answer text) */}
                 <div className="flex flex-wrap gap-1.5">
                   {initialGrading.evidenceChecks.map((check) => {
                     const isHit = check.status === "hit";
@@ -789,25 +949,30 @@ export function StudySessionView({
                           Confidence Calibration: {liveCalibration.label}
                         </span>
                       </div>
-                      <div className="flex items-center gap-2 font-mono-metric text-xs">
-                        <span className="rounded bg-white px-2 py-0.5 text-[#3F3F46] border border-[#E6E1D6]">
+                      <div className="flex flex-wrap items-center gap-2 font-mono-metric text-xs">
+                        <span className="rounded border border-[#E6E1D6] bg-white px-2 py-0.5 text-[#3F3F46]">
                           Conf {studentConfidence}/5
                         </span>
-                        <span className="rounded bg-white px-2 py-0.5 text-[#3F3F46] border border-[#E6E1D6]">
-                          Score {overrideGrade}/5
+                        <span className="rounded border border-[#E6E1D6] bg-white px-2 py-0.5 text-[#3F3F46]">
+                          {overrideGrade !== finalGrading.grade
+                            ? `AI: ${finalGrading.grade}/5 · Override: ${overrideGrade}/5`
+                            : `AI: ${finalGrading.grade}/5`}
                         </span>
-                        <span className="rounded bg-white px-2 py-0.5 text-[#3F3F46] border border-[#E6E1D6]">
-                          Gap {liveCalibration.gap > 0 ? `+${liveCalibration.gap}` : liveCalibration.gap}
+                        <span className="rounded border border-[#E6E1D6] bg-white px-2 py-0.5 text-[#3F3F46]">
+                          Gap{" "}
+                          {liveCalibration.gap > 0
+                            ? `+${liveCalibration.gap}`
+                            : liveCalibration.gap}
                         </span>
                       </div>
                     </div>
                     {liveCalibration.isBlindSpot && (
                       <p className="mt-1.5 text-xs text-[#991B1B]">
                         High confidence paired with a low rubric score indicates an{" "}
-                        <strong>Illusion of Competence</strong>. SM-2 automatically
-                        weights Blind Spots with an urgent shorter review interval (
-                        <span className="font-mono-metric">6h</span> instead of{" "}
-                        <span className="font-mono-metric">1 day</span>).
+                        <strong>Illusion of Competence</strong>. SM-2 schedules
+                        Blind Spots with an urgent shorter review interval (
+                        <span className="font-mono-metric">6h</span> from now
+                        instead of <span className="font-mono-metric">1 day</span>).
                       </p>
                     )}
                   </div>
@@ -818,7 +983,9 @@ export function StudySessionView({
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div>
                       <h3 className="text-xs font-semibold uppercase tracking-wider text-[#57534E]">
-                        Evidence-First Rubric Breakdown
+                        {finalGrading.isPromptInjection
+                          ? "Off-Topic / Prompt-Injection Guard"
+                          : "Evidence-First Rubric Breakdown"}
                       </h3>
                       <p className="mt-0.5 text-sm text-[#18181B]">
                         {finalGrading.feedbackSummary}
@@ -826,7 +993,7 @@ export function StudySessionView({
                     </div>
                     <div className="flex items-center gap-2 font-mono-metric text-xs">
                       <span className="rounded border border-[#E6E1D6] bg-white px-2 py-1 text-[#57534E]">
-                        AI Grade {finalGrading.grade}/5
+                        AI: {finalGrading.grade}/5
                       </span>
                       <span className="rounded border border-[#E6E1D6] bg-white px-2 py-1 text-[#57534E]">
                         Conf {Math.round(finalGrading.confidence * 100)}%
@@ -906,8 +1073,11 @@ export function StudySessionView({
                       </p>
                     </div>
                     {overrideGrade !== finalGrading.grade && (
-                      <span className="rounded-full border border-[#DBEAFE] bg-[#EFF6FF] px-2.5 py-0.5 text-[11px] font-medium text-[#1D4ED8]">
-                        Overridden ({finalGrading.grade} → {overrideGrade})
+                      <span
+                        id="override-summary-pill"
+                        className="rounded-full border border-[#DBEAFE] bg-[#EFF6FF] px-2.5 py-0.5 font-mono-metric text-[11px] font-medium text-[#1D4ED8]"
+                      >
+                        AI: {finalGrading.grade}/5 · Override: {overrideGrade}/5
                       </span>
                     )}
                   </div>
@@ -1001,21 +1171,30 @@ export function StudySessionView({
             <h2 className="text-xs font-semibold uppercase tracking-wider text-[#57534E]">
               Study Queue
             </h2>
-            <span className="rounded-full bg-[#F1F8F4] px-2 py-0.5 font-mono-metric text-[11px] font-medium text-[#166534]">
+            <span
+              id="sidebar-due-badge"
+              className="rounded-full bg-[#F1F8F4] px-2 py-0.5 font-mono-metric text-[11px] font-medium text-[#166534]"
+            >
               {dueConcepts.length} due
             </span>
           </div>
 
-          <div className="mt-3 space-y-1.5 max-h-[540px] overflow-y-auto pr-1">
+          <div className="mt-3 max-h-[540px] space-y-1.5 overflow-y-auto pr-1">
             {sortedQueue.map((concept) => {
               const status = getCardStatus(concept.schedule);
               const isSelected = activeConcept?.id === concept.id;
               const tier = getMasteryTier(concept);
               const hasMisconception = concept.pastMisconceptions.length > 0;
+              const isSampleOnly =
+                concept.attempts.length > 0 &&
+                concept.attempts.every((a) => a.isSample);
 
               return (
                 <button
                   key={concept.id}
+                  data-queue-concept-id={concept.id}
+                  data-due-status={status.status}
+                  data-is-due={status.isDue ? "true" : "false"}
                   type="button"
                   onClick={() => onSelectConcept(concept.id)}
                   className={`w-full rounded-lg border p-2.5 text-left transition cursor-pointer ${
@@ -1034,20 +1213,20 @@ export function StudySessionView({
                           ? "bg-[#FEF2F2] text-[#B91C1C]"
                           : status.isDue
                             ? "bg-[#ECFDF5] text-[#166534]"
-                            : "bg-white text-[#78716C]"
+                            : status.hoursUntilDue > 0 &&
+                                status.hoursUntilDue <= 12
+                              ? "bg-[#FFFBEB] text-[#B45309]"
+                              : "bg-white text-[#78716C]"
                       }`}
                     >
-                      {status.status === "overdue"
-                        ? `${status.daysOverdue}d late`
-                        : status.status === "new"
-                          ? "New"
-                          : status.isDue
-                            ? "Due"
-                            : `In ${status.daysUntilDue}d`}
+                      {status.relativeLabel}
                     </span>
                   </div>
                   <div className="mt-1.5 flex items-center justify-between text-[11px] text-[#78716C]">
-                    <span className="capitalize">{tier} · p.{concept.pageNumber}</span>
+                    <span className="capitalize">
+                      {tier} · p.{concept.pageNumber}
+                      {isSampleOnly ? " · sample" : ""}
+                    </span>
                     {hasMisconception && (
                       <span className="inline-flex items-center gap-0.5 text-[#B45309]">
                         <ShieldAlert className="h-3 w-3" />

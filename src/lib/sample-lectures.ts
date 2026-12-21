@@ -41,6 +41,14 @@ export function buildSampleOSDeck(now: Date = new Date()): StudyConcept[] {
       now.getTime() + offsetDays * MS_PER_DAY + offsetHours * 3_600_000
     ).toISOString();
 
+  const vmDue = iso(0, -1);
+  const pfDue = iso(-1);
+  const tlbDue = iso(0, -2);
+  const thDue = iso(0, -0.5);
+  const cowDue = iso(0, -1);
+  const psDue = iso(2);
+  const asidDue = iso(4);
+
   return [
     {
       id: "sample-vm-isolation",
@@ -77,7 +85,8 @@ export function buildSampleOSDeck(now: Date = new Date()): StudyConcept[] {
         intervalDays: 0,
         repetitions: 0,
         lastReviewedAt: null,
-        nextReviewAt: iso(0, -1),
+        dueAt: vmDue,
+        nextReviewAt: vmDue,
       },
       pastMisconceptions: [],
       attempts: [],
@@ -118,10 +127,12 @@ export function buildSampleOSDeck(now: Date = new Date()): StudyConcept[] {
         intervalDays: 1,
         repetitions: 0,
         lastReviewedAt: iso(-2),
-        nextReviewAt: iso(-1), // 1 day overdue!
+        dueAt: pfDue,
+        nextReviewAt: pfDue,
       },
       pastMisconceptions: [
         {
+          key: "page-fault-crash-hardware",
           label: "Page fault means program crash or hardware defect",
           explanation:
             "Earlier attempt treated any page fault as a fatal memory error like a segfault.",
@@ -145,6 +156,8 @@ export function buildSampleOSDeck(now: Date = new Date()): StudyConcept[] {
           aiGrade: 1,
           finalGrade: 1,
           wasOverridden: false,
+          attemptStatus: "graded",
+          isSample: true,
           confidence: 0.91,
           evidenceChecks: [
             {
@@ -168,6 +181,7 @@ export function buildSampleOSDeck(now: Date = new Date()): StudyConcept[] {
           ],
           misconceptions: [
             {
+              key: "page-fault-crash-hardware",
               label: "Page fault means program crash or hardware defect",
               explanation:
                 "Treated a normal demand-paging trap as a fatal hardware/segmentation failure.",
@@ -217,7 +231,8 @@ export function buildSampleOSDeck(now: Date = new Date()): StudyConcept[] {
         intervalDays: 1,
         repetitions: 1,
         lastReviewedAt: iso(-1),
-        nextReviewAt: iso(0, -2),
+        dueAt: tlbDue,
+        nextReviewAt: tlbDue,
       },
       pastMisconceptions: [],
       attempts: [
@@ -235,6 +250,8 @@ export function buildSampleOSDeck(now: Date = new Date()): StudyConcept[] {
           aiGrade: 4,
           finalGrade: 4,
           wasOverridden: false,
+          attemptStatus: "graded",
+          isSample: true,
           confidence: 0.89,
           evidenceChecks: [
             {
@@ -299,7 +316,8 @@ export function buildSampleOSDeck(now: Date = new Date()): StudyConcept[] {
         intervalDays: 0,
         repetitions: 0,
         lastReviewedAt: null,
-        nextReviewAt: iso(0),
+        dueAt: thDue,
+        nextReviewAt: thDue,
       },
       pastMisconceptions: [],
       attempts: [],
@@ -340,7 +358,8 @@ export function buildSampleOSDeck(now: Date = new Date()): StudyConcept[] {
         intervalDays: 16,
         repetitions: 3,
         lastReviewedAt: iso(-16),
-        nextReviewAt: iso(0, -1), // Due today at High mastery tier -> Apply/Edge-case!
+        dueAt: cowDue,
+        nextReviewAt: cowDue,
       },
       pastMisconceptions: [],
       attempts: [
@@ -358,6 +377,8 @@ export function buildSampleOSDeck(now: Date = new Date()): StudyConcept[] {
           aiGrade: 5,
           finalGrade: 5,
           wasOverridden: false,
+          attemptStatus: "graded",
+          isSample: true,
           confidence: 0.94,
           evidenceChecks: [
             {
@@ -421,7 +442,8 @@ export function buildSampleOSDeck(now: Date = new Date()): StudyConcept[] {
         intervalDays: 2,
         repetitions: 1,
         lastReviewedAt: iso(-1),
-        nextReviewAt: iso(2),
+        dueAt: psDue,
+        nextReviewAt: psDue,
       },
       pastMisconceptions: [],
       attempts: [],
@@ -456,7 +478,8 @@ export function buildSampleOSDeck(now: Date = new Date()): StudyConcept[] {
         intervalDays: 4,
         repetitions: 2,
         lastReviewedAt: iso(-1),
-        nextReviewAt: iso(4),
+        dueAt: asidDue,
+        nextReviewAt: asidDue,
       },
       pastMisconceptions: [],
       attempts: [],

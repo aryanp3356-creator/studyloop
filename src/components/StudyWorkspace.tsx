@@ -7,12 +7,13 @@ import {
   Cpu,
   FilePlus2,
   Info,
+  Loader2,
   RotateCcw,
   Sparkles,
   X,
 } from "lucide-react";
 import { buildSampleOSDeck } from "@/lib/sample-lectures";
-import { getCardStatus, sortDueQueue } from "@/lib/sm2";
+import { getCardStatus, selectNextDueConcept } from "@/lib/sm2";
 import {
   clearStoredConcepts,
   loadStoredConcepts,
@@ -35,37 +36,49 @@ import { StudySessionView } from "./StudySessionView";
 
 type ActiveTab = "study" | "ingest" | "dashboard";
 
+type RuntimeBadgeState =
+  | { phase: "checking" }
+  | { phase: "ready"; status: LLMRuntimeStatus }
+  | { phase: "unavailable" };
+
 export function StudyWorkspace() {
   const [concepts, setConcepts] = useState<StudyConcept[]>([]);
   const [hydrated, setHydrated] = useState(false);
   const [activeTab, setActiveTab] = useState<ActiveTab>("study");
   const [selectedConceptId, setSelectedConceptId] = useState<string | null>(null);
-  const [runtimeStatus, setRuntimeStatus] = useState<LLMRuntimeStatus>({
-    mode: "demo",
-    provider: "local-heuristic",
-    model: "deterministic-rubric-heuristic-v1",
-    configuredProviders: [],
+  const [runtimeBadge, setRuntimeBadge] = useState<RuntimeBadgeState>({
+    phase: "checking",
   });
   const [showStatusModal, setShowStatusModal] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
+    const controller = new AbortController();
+
     Promise.resolve().then(() => {
       if (!active) return;
-      setConcepts(loadStoredConcepts());
+      const loaded = loadStoredConcepts();
+      setConcepts(loaded);
+      const initialDue = selectNextDueConcept(loaded, null, new Date());
+      setSelectedConceptId(initialDue?.id ?? null);
       setHydrated(true);
     });
 
-    fetch("/api/status")
-      .then((r) => (r.ok ? r.json() : null))
-      .then((data: LLMRuntimeStatus | null) => {
-        if (active && data) setRuntimeStatus(data);
+    fetch("/api/status", { signal: controller.signal, cache: "no-store" })
+      .then((r) => (r.ok ? (r.json() as Promise<LLMRuntimeStatus>) : Promise.reject(new Error("Status failed"))))
+      .then((data) => {
+        if (!active) return;
+        setRuntimeBadge({ phase: "ready", status: data });
       })
-      .catch(() => {});
+      .catch(() => {
+        if (!active || controller.signal.aborted) return;
+        setRuntimeBadge({ phase: "unavailable" });
+      });
 
     return () => {
       active = false;
+      controller.abort();
     };
   }, []);
 
@@ -86,13 +99,14 @@ export function StudyWorkspace() {
   );
 
   function handleLoadSampleLecture() {
-    const sample = buildSampleOSDeck(new Date());
+    const now = new Date();
+    const sample = buildSampleOSDeck(now);
     setConcepts((prev) => {
       const nonSample = prev.filter((c) => c.deckId !== "deck-sample-os");
       return [...sample, ...nonSample];
     });
-    const sorted = sortDueQueue(sample);
-    setSelectedConceptId(sorted[0]?.id ?? null);
+    const firstDue = selectNextDueConcept(sample, null, now);
+    setSelectedConceptId(firstDue?.id ?? null);
     setActiveTab("study");
     setToast("Loaded OS 301 Sample Lecture (7 concepts across 4 pages).");
   }
@@ -131,41 +145,29 @@ export function StudyWorkspace() {
     resolvedMisconceptions?: string[];
   }) {
     const now = new Date();
-    let nextConcepts: StudyConcept[] = [];
+    const updatedConcepts = concepts.map((c) =>
+      c.id === payload.conceptId
+        ? applyReviewToConcept({
+            concept: c,
+            question: payload.question,
+            depthTier: payload.depthTier,
+            studentAnswer: payload.studentAnswer,
+            studentConfidence: payload.studentConfidence,
+            grading: payload.grading,
+            overrideGrade: payload.overrideGrade,
+            overrideReason: payload.overrideReason,
+            wasRepaired: payload.wasRepaired,
+            initialGradeBeforeRepair: payload.initialGradeBeforeRepair,
+            resolvedMisconceptions: payload.resolvedMisconceptions,
+            now,
+          })
+        : c
+    );
 
-    setConcepts((prev) => {
-      nextConcepts = prev.map((c) =>
-        c.id === payload.conceptId
-          ? applyReviewToConcept({
-              concept: c,
-              question: payload.question,
-              depthTier: payload.depthTier,
-              studentAnswer: payload.studentAnswer,
-              studentConfidence: payload.studentConfidence,
-              grading: payload.grading,
-              overrideGrade: payload.overrideGrade,
-              overrideReason: payload.overrideReason,
-              wasRepaired: payload.wasRepaired,
-              initialGradeBeforeRepair: payload.initialGradeBeforeRepair,
-              resolvedMisconceptions: payload.resolvedMisconceptions,
-              now,
-            })
-          : c
-      );
-
-      const remainingQueue = sortDueQueue(
-        nextConcepts.filter((c) => c.id !== payload.conceptId),
-        now
-      );
-      const nextDue =
-        remainingQueue.find((c) => getCardStatus(c.schedule, now).isDue) ??
-        remainingQueue[0] ??
-        nextConcepts[0];
-      if (nextDue) {
-        setSelectedConceptId(nextDue.id);
-      }
-      return nextConcepts;
-    });
+    setConcepts(updatedConcepts);
+    // Strictly select only cards whose exact dueAt <= now (never reopen a 6h Blind Spot!)
+    const nextDue = selectNextDueConcept(updatedConcepts, payload.conceptId, now);
+    setSelectedConceptId(nextDue?.id ?? null);
 
     setToast("Saved SM-2 schedule & confidence calibration.");
   }
@@ -174,6 +176,22 @@ export function StudyWorkspace() {
     setSelectedConceptId(conceptId);
     setActiveTab("study");
   }
+
+  const badgeTone =
+    runtimeBadge.phase === "ready"
+      ? runtimeBadge.status.mode === "live"
+        ? "border-[#D3E5DC] bg-[#F1F8F4] text-[#166534]"
+        : "border-[#FDE68A] bg-[#FFFBEB] text-[#92400E]"
+      : "border-[#E6E1D6] bg-white text-[#57534E]";
+
+  const badgeText =
+    runtimeBadge.phase === "checking"
+      ? "Checking AI status…"
+      : runtimeBadge.phase === "unavailable"
+        ? "AI status unavailable"
+        : runtimeBadge.status.mode === "live"
+          ? `Live LLM · ${runtimeBadge.status.provider.toUpperCase()}`
+          : "Demo Mode — Add API key for live LLM";
 
   return (
     <div className="min-h-screen flex flex-col bg-[#FAF8F4] text-[#18181B]">
@@ -259,16 +277,15 @@ export function StudyWorkspace() {
               id="btn-runtime-status"
               type="button"
               onClick={() => setShowStatusModal(true)}
-              className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 py-1 text-[11px] font-medium transition cursor-pointer ${
-                runtimeStatus.mode === "live"
-                  ? "border-[#D3E5DC] bg-[#F1F8F4] text-[#166534]"
-                  : "border-[#FDE68A] bg-[#FFFBEB] text-[#92400E]"
-              }`}
+              data-status-phase={runtimeBadge.phase}
+              className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 py-1 text-[11px] font-medium transition cursor-pointer ${badgeTone}`}
             >
-              <Cpu className="h-3 w-3 shrink-0" />
-              {runtimeStatus.mode === "live"
-                ? `Live LLM · ${runtimeStatus.provider.toUpperCase()}`
-                : "Demo Mode — Add API key for live LLM"}
+              {runtimeBadge.phase === "checking" ? (
+                <Loader2 className="h-3 w-3 shrink-0 animate-spin" />
+              ) : (
+                <Cpu className="h-3 w-3 shrink-0" />
+              )}
+              {badgeText}
             </button>
 
             {concepts.length === 0 ? (
@@ -311,6 +328,7 @@ export function StudyWorkspace() {
             onSaveAttempt={handleSaveAttempt}
             onLoadSampleLecture={handleLoadSampleLecture}
             onNavigateIngest={() => setActiveTab("ingest")}
+            onNavigateDashboard={() => setActiveTab("dashboard")}
           />
         ) : activeTab === "ingest" ? (
           <IngestView
@@ -364,9 +382,13 @@ export function StudyWorkspace() {
               <p>
                 Current mode:{" "}
                 <strong className="text-[#18181B]">
-                  {runtimeStatus.mode === "live"
-                    ? `Live LLM (${runtimeStatus.provider} · ${runtimeStatus.model})`
-                    : "Demo Mode (Local Deterministic Heuristic)"}
+                  {runtimeBadge.phase === "checking"
+                    ? "Checking configured AI provider…"
+                    : runtimeBadge.phase === "unavailable"
+                      ? "Unable to reach /api/status"
+                      : runtimeBadge.status.mode === "live"
+                        ? `Live LLM (${runtimeBadge.status.provider} · ${runtimeBadge.status.model})`
+                        : "Demo Mode (Local Deterministic Heuristic)"}
                 </strong>
               </p>
               <p>
@@ -375,7 +397,7 @@ export function StudyWorkspace() {
                 <code className="rounded bg-[#FAF8F4] px-1.5 py-0.5 font-mono-metric text-[#18181B]">
                   .env.local
                 </code>{" "}
-                and restart the server:
+                (or Vercel Environment Variables) and restart/redeploy:
               </p>
               <pre className="overflow-x-auto rounded-lg border border-[#E6E1D6] bg-[#FAF8F4] p-3 font-mono-metric text-[11px] text-[#18181B]">
 {`GEMINI_API_KEY=...

@@ -9,6 +9,7 @@ import type {
   StudyConcept,
 } from "./types";
 
+export const MS_PER_HOUR = 3_600_000;
 export const MS_PER_DAY = 86_400_000;
 export const BLIND_SPOT_INTERVAL_DAYS = 0.25; // 6 hours urgent review
 export const BLIND_SPOT_EF_PENALTY = 0.15;
@@ -124,13 +125,49 @@ export function assertValidGrade(grade: number): asserts grade is Grade {
   }
 }
 
+export function getScheduleDueAt(
+  schedule: Pick<SM2Schedule, "nextReviewAt"> & { dueAt?: string }
+): string {
+  return schedule.dueAt || schedule.nextReviewAt;
+}
+
+export function getScheduleDueMs(
+  schedule: Pick<SM2Schedule, "nextReviewAt"> & { dueAt?: string }
+): number {
+  const ms = new Date(getScheduleDueAt(schedule)).getTime();
+  return Number.isFinite(ms) ? ms : 0;
+}
+
+export function getLocalDayStart(date: Date): Date {
+  return new Date(date.getFullYear(), date.getMonth(), date.getDate());
+}
+
+export function formatLocalDateKey(date: Date): string {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, "0");
+  const d = String(date.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
+export function getLocalDayDiff(from: Date, to: Date): number {
+  const fromUtcMidnight = Date.UTC(
+    from.getFullYear(),
+    from.getMonth(),
+    from.getDate()
+  );
+  const toUtcMidnight = Date.UTC(to.getFullYear(), to.getMonth(), to.getDate());
+  return Math.round((toUtcMidnight - fromUtcMidnight) / MS_PER_DAY);
+}
+
 export function createInitialSchedule(now: Date = new Date()): SM2Schedule {
+  const dueIso = now.toISOString();
   return {
     easinessFactor: DEFAULT_EASINESS_FACTOR,
     intervalDays: 0,
     repetitions: 0,
     lastReviewedAt: null,
-    nextReviewAt: now.toISOString(),
+    dueAt: dueIso,
+    nextReviewAt: dueIso,
   };
 }
 
@@ -192,7 +229,7 @@ export function reviewWithSM2(
     repetitions = schedule.repetitions + 1;
   }
 
-  const nextReviewAt = new Date(
+  const dueIso = new Date(
     now.getTime() + Math.round(intervalDays * MS_PER_DAY)
   ).toISOString();
 
@@ -201,7 +238,8 @@ export function reviewWithSM2(
     intervalDays,
     repetitions,
     lastReviewedAt: now.toISOString(),
-    nextReviewAt,
+    dueAt: dueIso,
+    nextReviewAt: dueIso,
   };
 }
 
@@ -210,58 +248,77 @@ export interface CardStatusInfo {
   isDue: boolean;
   daysOverdue: number;
   daysUntilDue: number;
+  hoursUntilDue: number;
+  relativeLabel: string;
 }
 
+/**
+ * Exact timestamp due enforcement:
+ * - A card is due ONLY when dueAt <= now.getTime().
+ * - A future 6h Blind Spot is strictly `status: "scheduled", isDue: false, relativeLabel: "In 6h"`.
+ */
 export function getCardStatus(
   schedule: SM2Schedule,
   now: Date = new Date()
 ): CardStatusInfo {
-  const dueMs = new Date(schedule.nextReviewAt).getTime();
-  const startOfToday = Date.UTC(
-    now.getUTCFullYear(),
-    now.getUTCMonth(),
-    now.getUTCDate()
-  );
-  const endOfToday = startOfToday + MS_PER_DAY;
+  const nowMs = now.getTime();
+  const dueMs = getScheduleDueMs(schedule);
 
-  if (schedule.lastReviewedAt === null && dueMs <= endOfToday) {
-    if (dueMs < startOfToday) {
-      const daysOverdue = Math.max(
-        1,
-        Math.ceil((startOfToday - dueMs) / MS_PER_DAY)
-      );
-      return { status: "overdue", isDue: true, daysOverdue, daysUntilDue: 0 };
-    }
-    return { status: "new", isDue: true, daysOverdue: 0, daysUntilDue: 0 };
+  if (dueMs > nowMs) {
+    const remainingMs = dueMs - nowMs;
+    const hoursUntilDue = Math.max(1, Math.ceil(remainingMs / MS_PER_HOUR));
+    const daysUntilDue =
+      remainingMs < MS_PER_DAY
+        ? 0
+        : Math.max(1, Math.round(remainingMs / MS_PER_DAY));
+    const relativeLabel =
+      remainingMs < MS_PER_DAY ? `In ${hoursUntilDue}h` : `In ${daysUntilDue}d`;
+
+    return {
+      status: "scheduled",
+      isDue: false,
+      daysOverdue: 0,
+      daysUntilDue,
+      hoursUntilDue,
+      relativeLabel,
+    };
   }
 
-  if (dueMs < startOfToday) {
+  const startOfLocalToday = getLocalDayStart(now).getTime();
+
+  if (dueMs < startOfLocalToday) {
     const daysOverdue = Math.max(
       1,
-      Math.ceil((startOfToday - dueMs) / MS_PER_DAY)
+      Math.ceil((startOfLocalToday - dueMs) / MS_PER_DAY)
     );
-    return { status: "overdue", isDue: true, daysOverdue, daysUntilDue: 0 };
+    return {
+      status: "overdue",
+      isDue: true,
+      daysOverdue,
+      daysUntilDue: 0,
+      hoursUntilDue: 0,
+      relativeLabel: `${daysOverdue}d late`,
+    };
   }
 
-  if (dueMs < endOfToday) {
-    return { status: "due_today", isDue: true, daysOverdue: 0, daysUntilDue: 0 };
+  if (schedule.lastReviewedAt === null) {
+    return {
+      status: "new",
+      isDue: true,
+      daysOverdue: 0,
+      daysUntilDue: 0,
+      hoursUntilDue: 0,
+      relativeLabel: "New",
+    };
   }
-
-  const dueDayStart = Date.UTC(
-    new Date(dueMs).getUTCFullYear(),
-    new Date(dueMs).getUTCMonth(),
-    new Date(dueMs).getUTCDate()
-  );
-  const daysUntilDue = Math.max(
-    1,
-    Math.round((dueDayStart - startOfToday) / MS_PER_DAY)
-  );
 
   return {
-    status: "scheduled",
-    isDue: false,
+    status: "due_today",
+    isDue: true,
     daysOverdue: 0,
-    daysUntilDue,
+    daysUntilDue: 0,
+    hoursUntilDue: 0,
+    relativeLabel: "Due",
   };
 }
 
@@ -285,35 +342,60 @@ export function sortDueQueue(
     if (sa.daysOverdue !== sb.daysOverdue) {
       return sb.daysOverdue - sa.daysOverdue;
     }
-    return (
-      new Date(a.schedule.nextReviewAt).getTime() -
-      new Date(b.schedule.nextReviewAt).getTime()
-    );
+    return getScheduleDueMs(a.schedule) - getScheduleDueMs(b.schedule);
   });
+}
+
+/**
+ * Selects the next strictly-DUE concept (excluding excludeConceptId when possible).
+ * Returns null if no cards are currently due (never prematurely reopens a 6h Blind Spot).
+ */
+export function selectNextDueConcept(
+  concepts: StudyConcept[],
+  excludeConceptId?: string | null,
+  now: Date = new Date()
+): StudyConcept | null {
+  const sorted = sortDueQueue(concepts, now);
+  const dueOthers = sorted.filter(
+    (c) => c.id !== excludeConceptId && getCardStatus(c.schedule, now).isDue
+  );
+  if (dueOthers.length > 0) return dueOthers[0];
+
+  const anyDue = sorted.filter((c) => getCardStatus(c.schedule, now).isDue);
+  return anyDue[0] ?? null;
 }
 
 export interface ForecastDay {
   dateKey: string;
   label: string;
   count: number;
+  dueNowCount: number;
+  scheduledCount: number;
   isToday: boolean;
   conceptTitles: string[];
 }
 
+/**
+ * 14-day review forecast grouped strictly by LOCAL calendar day boundaries
+ * so "Today" always matches the user's local calendar.
+ * - Currently due/overdue cards count toward buckets[0] ("Today").
+ * - Future cards (including a 6h Blind Spot scheduled later today or past midnight)
+ *   land in the exact local calendar day matching their `dueAt` timestamp.
+ */
 export function getReviewForecast(
   concepts: StudyConcept[],
   days: number = 14,
   now: Date = new Date()
 ): ForecastDay[] {
-  const startOfToday = Date.UTC(
-    now.getUTCFullYear(),
-    now.getUTCMonth(),
-    now.getUTCDate()
-  );
+  const localToday = getLocalDayStart(now);
 
   const buckets: ForecastDay[] = Array.from({ length: days }, (_, idx) => {
-    const dayDate = new Date(startOfToday + idx * MS_PER_DAY);
-    const dateKey = dayDate.toISOString().slice(0, 10);
+    const dayDate = new Date(
+      localToday.getFullYear(),
+      localToday.getMonth(),
+      localToday.getDate() + idx
+    );
+    const dateKey = formatLocalDateKey(dayDate);
     const label =
       idx === 0
         ? "Today"
@@ -322,12 +404,13 @@ export function getReviewForecast(
           : dayDate.toLocaleDateString("en-US", {
               month: "short",
               day: "numeric",
-              timeZone: "UTC",
             });
     return {
       dateKey,
       label,
       count: 0,
+      dueNowCount: 0,
+      scheduledCount: 0,
       isToday: idx === 0,
       conceptTitles: [],
     };
@@ -337,18 +420,16 @@ export function getReviewForecast(
     const status = getCardStatus(concept.schedule, now);
     if (status.isDue) {
       buckets[0].count += 1;
+      buckets[0].dueNowCount += 1;
       buckets[0].conceptTitles.push(concept.title);
       continue;
     }
-    const dueDate = new Date(concept.schedule.nextReviewAt);
-    const dueDayStart = Date.UTC(
-      dueDate.getUTCFullYear(),
-      dueDate.getUTCMonth(),
-      dueDate.getUTCDate()
-    );
-    const dayOffset = Math.round((dueDayStart - startOfToday) / MS_PER_DAY);
+
+    const dueDate = new Date(getScheduleDueMs(concept.schedule));
+    const dayOffset = getLocalDayDiff(localToday, dueDate);
     if (dayOffset >= 0 && dayOffset < days) {
       buckets[dayOffset].count += 1;
+      buckets[dayOffset].scheduledCount += 1;
       buckets[dayOffset].conceptTitles.push(concept.title);
     }
   }

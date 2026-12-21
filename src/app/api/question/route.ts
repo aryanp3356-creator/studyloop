@@ -25,11 +25,13 @@ const QuestionRequestSchema = z.object({
       intervalDays: z.number(),
       repetitions: z.number().int(),
       lastReviewedAt: z.string().nullable(),
+      dueAt: z.string().optional(),
       nextReviewAt: z.string(),
     }),
     pastMisconceptions: z
       .array(
         z.object({
+          key: z.string().optional(),
           label: z.string(),
           explanation: z.string(),
           correction: z.string(),
@@ -58,7 +60,16 @@ export async function POST(req: Request) {
       parsed.data.depthTier ?? getAdaptiveQuestionDepth(getMasteryTier(concept));
 
     const question = await generateAdaptiveQuestion(concept, depthTier);
-    return NextResponse.json(question);
+    if (!question.question || !question.question.trim()) {
+      return NextResponse.json(
+        { error: "Question generator returned an empty prompt. Please retry." },
+        { status: 502 }
+      );
+    }
+    return NextResponse.json({
+      ...question,
+      question: question.question.trim(),
+    });
   } catch (err) {
     return NextResponse.json(
       {

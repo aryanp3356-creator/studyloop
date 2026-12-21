@@ -22,10 +22,14 @@ export const ConceptExtractionOutputSchema = z.object({
 });
 
 export const QuestionGenerationOutputSchema = z.object({
-  question: z.string().min(10).max(800),
+  question: z
+    .string()
+    .trim()
+    .min(10, "Generated question must be non-empty.")
+    .max(800),
   depthTier: z.enum(["recall", "explain", "apply"]),
   targetMisconceptionFocus: z.string().nullable().default(null),
-  hint: z.string().min(3).max(300),
+  hint: z.string().trim().min(3).max(300),
   rubricPointIdsTargeted: z.array(z.string()).min(1),
 });
 
@@ -37,6 +41,7 @@ export const EvidenceCheckSchema = z.object({
 });
 
 export const MisconceptionSchema = z.object({
+  key: z.string().trim().min(2).max(80).optional(),
   label: z.string().min(3).max(140),
   explanation: z.string().min(5).max(400),
   correction: z.string().min(5).max(400),

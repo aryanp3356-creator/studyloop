@@ -1,7 +1,23 @@
-import { createInitialSchedule } from "./sm2";
+import { createInitialSchedule, getScheduleDueAt } from "./sm2";
 import type { ExtractedConceptDraft, StudyConcept } from "./types";
 
 const STORAGE_KEY = "studyloop.concepts.v1";
+
+function normalizeStoredConcept(concept: StudyConcept): StudyConcept {
+  const dueAt = getScheduleDueAt(concept.schedule);
+  return {
+    ...concept,
+    schedule: {
+      ...concept.schedule,
+      dueAt,
+      nextReviewAt: dueAt,
+    },
+    pastMisconceptions: Array.isArray(concept.pastMisconceptions)
+      ? concept.pastMisconceptions
+      : [],
+    attempts: Array.isArray(concept.attempts) ? concept.attempts : [],
+  };
+}
 
 export function loadStoredConcepts(): StudyConcept[] {
   if (typeof window === "undefined") return [];
@@ -9,7 +25,8 @@ export function loadStoredConcepts(): StudyConcept[] {
     const raw = window.localStorage.getItem(STORAGE_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? (parsed as StudyConcept[]) : [];
+    if (!Array.isArray(parsed)) return [];
+    return (parsed as StudyConcept[]).map(normalizeStoredConcept);
   } catch {
     return [];
   }

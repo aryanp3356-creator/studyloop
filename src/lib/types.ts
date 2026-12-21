@@ -30,6 +30,7 @@ export interface EvidenceCheck {
 }
 
 export interface MisconceptionItem {
+  key?: string;
   label: string;
   explanation: string;
   correction: string;
@@ -40,6 +41,9 @@ export interface SM2Schedule {
   intervalDays: number;
   repetitions: number;
   lastReviewedAt: string | null;
+  /** Exact UTC ISO timestamp when this card becomes due for review. */
+  dueAt: string;
+  /** Mirror of dueAt kept for backward compatibility with stored v1 decks. */
   nextReviewAt: string;
 }
 
@@ -60,6 +64,9 @@ export interface AttemptRecord {
   wasRepaired?: boolean;
   initialGradeBeforeRepair?: Grade;
   resolvedMisconceptions?: string[];
+  attemptStatus?: "graded" | "off_topic" | "insufficient_answer";
+  isPromptInjection?: boolean;
+  isSample?: boolean;
   confidence: number;
   evidenceChecks: EvidenceCheck[];
   misconceptions: MisconceptionItem[];
@@ -103,6 +110,7 @@ export interface GeneratedQuestion {
 
 export interface GradingResult {
   status: "graded" | "off_topic" | "insufficient_answer";
+  isPromptInjection?: boolean;
   evidenceChecks: EvidenceCheck[];
   misconceptions: MisconceptionItem[];
   strengths: string[];

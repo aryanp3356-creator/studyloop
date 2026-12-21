@@ -147,6 +147,7 @@ describe("Demo Mode Heuristic Engine (No API Key)", () => {
     const result = await gradeStudentAnswer(vmConcept, "Explain VM.", injected);
 
     expect(result.status).toBe("off_topic");
+    expect(result.isPromptInjection).toBe(true);
     expect(result.grade).toBe(0);
   });
 

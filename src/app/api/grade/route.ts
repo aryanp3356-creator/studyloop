@@ -24,6 +24,7 @@ const GradeRequestSchema = z.object({
       intervalDays: z.number(),
       repetitions: z.number().int(),
       lastReviewedAt: z.string().nullable(),
+      dueAt: z.string().optional(),
       nextReviewAt: z.string(),
     }),
     pastMisconceptions: z.array(z.any()).default([]),

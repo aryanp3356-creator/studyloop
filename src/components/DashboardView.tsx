@@ -6,6 +6,7 @@ import {
   ArrowUpRight,
   CalendarClock,
   CheckCircle2,
+  Clock,
   Compass,
   Gauge,
   MessageSquareWarning,
@@ -39,6 +40,13 @@ export function DashboardView({
   const sorted = useMemo(() => sortDueQueue(concepts), [concepts]);
   const dueQueue = useMemo(
     () => sorted.filter((c) => getCardStatus(c.schedule).isDue),
+    [sorted]
+  );
+  const upcomingSoon = useMemo(
+    () =>
+      sorted
+        .filter((c) => !getCardStatus(c.schedule).isDue)
+        .slice(0, 3),
     [sorted]
   );
   const masteredCount = useMemo(
@@ -90,7 +98,7 @@ export function DashboardView({
       <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <div className="rounded-xl border border-[#E6E1D6] bg-white p-4 shadow-[0_1px_2px_rgba(24,24,27,0.04)]">
           <div className="flex items-center justify-between text-xs font-medium text-[#57534E]">
-            <span>Due Today / Overdue</span>
+            <span>Due Now / Overdue</span>
             <CalendarClock className="h-4 w-4 text-[#1F6F50]" />
           </div>
           <div
@@ -132,6 +140,8 @@ export function DashboardView({
             {calibration.blindSpotCount}
             <span className="ml-1.5 text-xs font-normal text-[#78716C]">
               across {calibration.totalAttempts} reviews
+              {calibration.sampleAttemptsCount > 0 &&
+                ` (${calibration.sampleAttemptsCount} sample)`}
             </span>
           </div>
         </div>
@@ -163,21 +173,21 @@ export function DashboardView({
           <div className="flex items-center justify-between border-b border-[#EFECE4] pb-3">
             <div>
               <h2 className="font-editorial text-lg font-medium text-[#18181B]">
-                Due-Today Queue
+                Due-Now Queue
               </h2>
               <p className="text-xs text-[#57534E]">
-                Prioritized by overdue SM-2 urgency and Blind Spot traps.
+                Strictly filtered by exact <code className="font-mono-metric">dueAt ≤ now</code>.
+                Future 6h Blind Spots appear under Upcoming.
               </p>
             </div>
             <span className="rounded-full bg-[#F1F8F4] px-2.5 py-0.5 font-mono-metric text-xs font-medium text-[#166534]">
-              {dueQueue.length} ready
+              {dueQueue.length} due
             </span>
           </div>
 
           {dueQueue.length === 0 ? (
-            <div className="py-8 text-center text-sm text-[#57534E]">
-              All concepts are scheduled ahead—check the 14-day forecast or ingest new
-              notes.
+            <div className="py-6 text-center text-sm text-[#57534E]">
+              No concepts are due right now.
             </div>
           ) : (
             <div className="mt-3 space-y-2">
@@ -187,6 +197,7 @@ export function DashboardView({
                 return (
                   <div
                     key={concept.id}
+                    data-due-queue-item={concept.id}
                     className="flex items-center justify-between gap-3 rounded-lg border border-[#E6E1D6] bg-[#FAF8F4] px-3.5 py-2.5"
                   >
                     <div className="min-w-0">
@@ -201,11 +212,7 @@ export function DashboardView({
                               : "bg-[#ECFDF5] text-[#166534]"
                           }`}
                         >
-                          {status.status === "overdue"
-                            ? `${status.daysOverdue}d overdue`
-                            : status.status === "new"
-                              ? "New"
-                              : "Due today"}
+                          {status.relativeLabel}
                         </span>
                       </div>
                       <div className="mt-0.5 font-mono-metric text-[11px] text-[#78716C]">
@@ -227,6 +234,43 @@ export function DashboardView({
               })}
             </div>
           )}
+
+          {upcomingSoon.length > 0 && (
+            <div className="mt-4 border-t border-[#EFECE4] pt-3">
+              <div className="mb-2 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#78716C]">
+                <Clock className="h-3.5 w-3.5" />
+                Upcoming Scheduled
+              </div>
+              <div className="space-y-1.5">
+                {upcomingSoon.map((concept) => {
+                  const status = getCardStatus(concept.schedule);
+                  const isUrgent =
+                    status.hoursUntilDue > 0 && status.hoursUntilDue <= 12;
+                  return (
+                    <div
+                      key={concept.id}
+                      data-upcoming-item={concept.id}
+                      className="flex items-center justify-between gap-2 rounded-md border border-[#EFECE4] bg-white px-3 py-2 text-xs"
+                    >
+                      <span className="truncate font-medium text-[#3F3F46]">
+                        {concept.title}
+                      </span>
+                      <span
+                        className={`shrink-0 rounded px-1.5 py-0.5 font-mono-metric text-[10px] font-medium ${
+                          isUrgent
+                            ? "bg-[#FFFBEB] text-[#B45309]"
+                            : "bg-[#FAF8F4] text-[#78716C]"
+                        }`}
+                      >
+                        {status.relativeLabel}
+                        {isUrgent ? " · urgent" : ""}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
         </section>
 
         {/* 4-Quadrant Confidence Calibration Matrix */}
@@ -234,14 +278,24 @@ export function DashboardView({
           id="calibration-matrix-card"
           className="rounded-xl border border-[#E6E1D6] bg-white p-5 shadow-[0_1px_2px_rgba(24,24,27,0.04)]"
         >
-          <div className="border-b border-[#EFECE4] pb-3">
-            <h2 className="font-editorial text-lg font-medium text-[#18181B]">
-              “Illusion of Competence” Calibration Matrix
-            </h2>
-            <p className="text-xs text-[#57534E]">
-              Self-rated confidence (1–5) vs. rubric mastery (0–5). Blind Spots trigger
-              urgent 6h SM-2 intervals.
-            </p>
+          <div className="flex flex-wrap items-start justify-between gap-2 border-b border-[#EFECE4] pb-3">
+            <div>
+              <h2 className="font-editorial text-lg font-medium text-[#18181B]">
+                “Illusion of Competence” Calibration Matrix
+              </h2>
+              <p className="text-xs text-[#57534E]">
+                Self-rated confidence (1–5) vs. final SM-2 rating (0–5). Blind Spots
+                trigger urgent 6h intervals.
+              </p>
+            </div>
+            {calibration.sampleAttemptsCount > 0 && (
+              <span
+                id="sample-history-badge"
+                className="rounded-full border border-[#E6E1D6] bg-[#FAF8F4] px-2 py-0.5 text-[10px] font-medium text-[#57534E]"
+              >
+                Includes {calibration.sampleAttemptsCount} Sample History
+              </span>
+            )}
           </div>
 
           <div className="mt-4 grid grid-cols-2 gap-3">
@@ -306,8 +360,42 @@ export function DashboardView({
               >
                 {calibration.blindSpotConcepts[0].conceptTitle}
               </button>{" "}
-              (felt {calibration.blindSpotConcepts[0].studentConfidence}/5, scored{" "}
-              {calibration.blindSpotConcepts[0].finalGrade}/5)
+              (felt {calibration.blindSpotConcepts[0].studentConfidence}/5,{" "}
+              {calibration.blindSpotConcepts[0].wasOverridden
+                ? `AI: ${calibration.blindSpotConcepts[0].aiGrade}/5 · Override: ${calibration.blindSpotConcepts[0].finalGrade}/5`
+                : `AI: ${calibration.blindSpotConcepts[0].aiGrade}/5`}
+              )
+              {calibration.blindSpotConcepts[0].isSample && (
+                <span className="ml-1.5 rounded border border-[#E6E1D6] bg-white px-1.5 py-0.2 text-[10px] text-[#78716C]">
+                  Sample History
+                </span>
+              )}
+            </div>
+          )}
+
+          {calibration.recentOverrides.length > 0 && (
+            <div
+              id="recent-overrides-list"
+              className="mt-3 rounded-lg border border-[#DBEAFE] bg-[#F8FAFF] px-3 py-2.5 text-xs text-[#1E3A8A]"
+            >
+              <div className="font-semibold text-[#1D4ED8]">
+                Human-in-the-Loop Audit Trail
+              </div>
+              <div className="mt-1 space-y-1">
+                {calibration.recentOverrides.slice(0, 3).map((ov, i) => (
+                  <div
+                    key={i}
+                    className="flex flex-wrap items-center justify-between gap-2 text-[11px]"
+                  >
+                    <span className="truncate font-medium text-[#18181B]">
+                      {ov.conceptTitle}
+                    </span>
+                    <span className="font-mono-metric text-[#1D4ED8]">
+                      AI: {ov.aiGrade}/5 · Override: {ov.finalGrade}/5
+                    </span>
+                  </div>
+                ))}
+              </div>
             </div>
           )}
         </section>
@@ -321,45 +409,50 @@ export function DashboardView({
               14-Day SM-2 Review Forecast
             </h2>
             <p className="text-xs text-[#57534E]">
-              Upcoming review load calculated deterministically from each concept’s
-              easiness factor and interval.
+              Grouped by your local calendar day from each concept’s exact{" "}
+              <code className="font-mono-metric">dueAt</code> timestamp.
             </p>
           </div>
         </div>
 
+        {/* Extra bottom padding & leading so descenders like the "y" in "Today" are never clipped */}
         <div
-          className="mt-5 grid gap-1.5 items-end h-36"
+          id="review-forecast-chart"
+          className="mt-5 grid h-44 items-end gap-1.5 pb-4"
           style={{
             gridTemplateColumns: `repeat(${forecast.length}, minmax(0, 1fr))`,
           }}
         >
           {forecast.map((day) => {
-            const pct = day.count === 0 ? 6 : Math.max(18, (day.count / maxForecast) * 100);
+            const pct =
+              day.count === 0 ? 6 : Math.max(18, (day.count / maxForecast) * 100);
+            const detail =
+              day.count > 0
+                ? `${day.label} (${day.dateKey}): ${day.dueNowCount} due now, ${day.scheduledCount} scheduled — ${day.conceptTitles.join(", ")}`
+                : `${day.label} (${day.dateKey}): 0 reviews`;
             return (
               <div
                 key={day.dateKey}
-                title={
-                  day.count > 0
-                    ? `${day.label}: ${day.conceptTitles.join(", ")}`
-                    : `${day.label}: 0 reviews`
-                }
-                className="flex h-full flex-col items-center justify-end gap-1.5"
+                title={detail}
+                className="flex h-full flex-col items-center justify-end gap-1.5 overflow-visible"
               >
-                <span className="font-mono-metric text-[10px] text-[#57534E]">
+                <span className="font-mono-metric text-[10px] leading-none text-[#57534E]">
                   {day.count > 0 ? day.count : ""}
                 </span>
-                <div
-                  className={`w-full rounded-t-md transition-all ${
-                    day.count === 0
-                      ? "bg-[#EFECE4]"
-                      : day.isToday
-                        ? "bg-[#1F6F50]"
-                        : "bg-[#6CA98F]"
-                  }`}
-                  style={{ height: `${pct}%` }}
-                />
+                <div className="flex w-full flex-1 items-end">
+                  <div
+                    className={`w-full rounded-t-md transition-all ${
+                      day.count === 0
+                        ? "bg-[#EFECE4]"
+                        : day.isToday
+                          ? "bg-[#1F6F50]"
+                          : "bg-[#6CA98F]"
+                    }`}
+                    style={{ height: `${pct}%` }}
+                  />
+                </div>
                 <span
-                  className={`truncate text-[10px] ${
+                  className={`whitespace-nowrap pb-0.5 text-[10px] leading-tight ${
                     day.isToday
                       ? "font-semibold text-[#1F6F50]"
                       : "text-[#78716C]"
@@ -390,6 +483,7 @@ export function DashboardView({
             {concepts.map((concept) => {
               const score = getMasteryScorePercent(concept);
               const tier = getMasteryTier(concept);
+              const status = getCardStatus(concept.schedule);
               const barColor =
                 tier === "high"
                   ? "bg-[#1F6F50]"
@@ -430,9 +524,11 @@ export function DashboardView({
                       {concept.schedule.repetitions}
                     </span>
                     <span>
-                      {concept.schedule.intervalDays > 0
-                        ? formatIntervalLabel(concept.schedule.intervalDays)
-                        : "Unreviewed"}
+                      {!status.isDue
+                        ? status.relativeLabel
+                        : concept.schedule.intervalDays > 0
+                          ? formatIntervalLabel(concept.schedule.intervalDays)
+                          : "Unreviewed"}
                     </span>
                   </div>
                 </button>
@@ -442,34 +538,43 @@ export function DashboardView({
         </section>
 
         {/* Top Recurring Misconceptions */}
-        <section className="rounded-xl border border-[#E6E1D6] bg-white p-5 shadow-[0_1px_2px_rgba(24,24,27,0.04)]">
+        <section
+          id="recurring-misconceptions-card"
+          className="rounded-xl border border-[#E6E1D6] bg-white p-5 shadow-[0_1px_2px_rgba(24,24,27,0.04)]"
+        >
           <div className="border-b border-[#EFECE4] pb-3">
             <h2 className="font-editorial text-lg font-medium text-[#18181B]">
               Top Recurring Misconceptions
             </h2>
             <p className="text-xs text-[#57534E]">
-              Automatically surfaced from past attempts and fed back into future
-              question generation.
+              Deduplicated academic misconceptions (off-topic &amp; prompt-injection
+              attempts excluded).
             </p>
           </div>
 
           {recurringMisconceptions.length === 0 ? (
             <div className="py-8 text-center text-sm text-[#57534E]">
-              No recurring misconceptions logged yet.
+              No recurring academic misconceptions logged yet.
             </div>
           ) : (
             <div className="mt-4 space-y-3">
-              {recurringMisconceptions.slice(0, 5).map((item, idx) => (
+              {recurringMisconceptions.slice(0, 5).map((item) => (
                 <div
-                  key={idx}
+                  key={item.key}
+                  data-misconception-key={item.key}
                   className="rounded-lg border border-[#FECACA] bg-[#FEF2F2]/60 p-3.5"
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div className="flex items-center gap-1.5 text-xs font-semibold text-[#991B1B]">
                       <MessageSquareWarning className="h-3.5 w-3.5 shrink-0" />
                       <span>{item.label}</span>
+                      {item.isSampleOnly && (
+                        <span className="rounded border border-[#E6E1D6] bg-white px-1.5 py-0.2 text-[10px] font-normal text-[#78716C]">
+                          Sample History
+                        </span>
+                      )}
                     </div>
-                    <span className="shrink-0 rounded-full bg-white px-2 py-0.5 font-mono-metric text-[10px] font-medium text-[#991B1B] border border-[#FECACA]">
+                    <span className="shrink-0 rounded-full border border-[#FECACA] bg-white px-2 py-0.5 font-mono-metric text-[10px] font-medium text-[#991B1B]">
                       {item.count}×
                     </span>
                   </div>
