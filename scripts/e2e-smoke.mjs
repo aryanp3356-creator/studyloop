@@ -107,6 +107,8 @@ async function main() {
 
     // Until reveal, no verdict, direction, or per-criterion feedback is visible.
     await page.waitForSelector("#socratic-repair-panel");
+    assert.equal(await page.locator("#study-question-text").count(), 0);
+    assert(!(await page.innerText("body")).includes(firstQ), "Repair repeated a potentially revealing prompt");
     const repairText = await page.innerText("#socratic-repair-panel");
     assert.match(repairText, /Try once more with a hint/);
     assert.doesNotMatch(repairText, /Hit:|Refine:|Missed the core concept|Almost there/);
@@ -127,6 +129,7 @@ async function main() {
     // 4. Reveal & Finish -> verify Blind Spot 6h (urgent) + save
     await page.click("#btn-reveal-finish");
     await page.waitForSelector("#final-review-panel");
+    assert.equal((await page.innerText("#study-question-text")).trim(), firstQ);
     const calText = await page.textContent("#calibration-result-card");
     assert(calText?.includes("Blind Spot"), `Expected Blind Spot, got: ${calText}`);
     const preview = await page.textContent("#sm2-preview-bar");
