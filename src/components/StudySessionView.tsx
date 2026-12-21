@@ -254,7 +254,6 @@ export function StudySessionView({
 
     return () => {
       active = false;
-      requestIdRef.current++;
       abortControllerRef.current?.abort();
     };
   }, [activeConcept?.id, fetchQuestionForConcept]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -282,11 +281,12 @@ export function StudySessionView({
     setConfidenceReminder(false);
     setGradeError(null);
     setIsGrading(true);
-    const requestId = requestIdRef.current;
+    const signal = abortControllerRef.current?.signal;
 
     try {
       const res = await fetch("/api/grade", {
         method: "POST",
+        signal,
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           concept: activeConcept,
@@ -296,7 +296,7 @@ export function StudySessionView({
         }),
       });
       const data = await res.json();
-      if (requestId !== requestIdRef.current) return;
+      if (signal?.aborted) return;
       if (!res.ok) {
         setGradeError(data.error || "Grading failed.");
         return;
@@ -325,10 +325,10 @@ export function StudySessionView({
         setPhase("final_review");
       }
     } catch {
-      if (requestId !== requestIdRef.current) return;
+      if (signal?.aborted) return;
       setGradeError("Network error while grading your explanation.");
     } finally {
-      if (requestId === requestIdRef.current) setIsGrading(false);
+      if (!signal?.aborted) setIsGrading(false);
     }
   }
 
@@ -339,12 +339,13 @@ export function StudySessionView({
 
     setGradeError(null);
     setIsGrading(true);
-    const requestId = requestIdRef.current;
+    const signal = abortControllerRef.current?.signal;
 
     try {
       const prevMisLabels = initialGrading.misconceptions.map((m) => m.label);
       const res = await fetch("/api/grade", {
         method: "POST",
+        signal,
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           concept: activeConcept,
@@ -355,7 +356,7 @@ export function StudySessionView({
         }),
       });
       const data = await res.json();
-      if (requestId !== requestIdRef.current) return;
+      if (signal?.aborted) return;
       if (!res.ok) {
         setGradeError(data.error || "Repair grading failed.");
         return;
@@ -369,10 +370,10 @@ export function StudySessionView({
       setOverrideReason("");
       setPhase("final_review");
     } catch {
-      if (requestId !== requestIdRef.current) return;
+      if (signal?.aborted) return;
       setGradeError("Network error while grading repaired explanation.");
     } finally {
-      if (requestId === requestIdRef.current) setIsGrading(false);
+      if (!signal?.aborted) setIsGrading(false);
     }
   }
 
