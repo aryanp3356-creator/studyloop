@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { selectRubric } from "@/lib/rubric";
 import { gradeStudentAnswer } from "@/lib/llm";
 import type { StudyConcept } from "@/lib/types";
 
@@ -31,7 +32,8 @@ const GradeRequestSchema = z.object({
     attempts: z.array(z.any()).default([]),
     createdAt: z.string(),
   }),
-  question: z.string().min(1),
+  question: z.string().trim().min(1),
+  rubricPointIdsTargeted: z.array(z.string().min(1)).min(1),
   studentAnswer: z.string(),
   previousMisconceptionLabels: z.array(z.string()).optional(),
 });
@@ -47,10 +49,18 @@ export async function POST(req: Request) {
       );
     }
 
+    const ids = parsed.data.rubricPointIdsTargeted;
+    if (!selectRubric(parsed.data.concept.rubric, ids)) {
+      return NextResponse.json(
+        { error: "Invalid question rubric. Generate a new prompt." },
+        { status: 400 }
+      );
+    }
     const result = await gradeStudentAnswer(
       parsed.data.concept as StudyConcept,
       parsed.data.question,
-      parsed.data.studentAnswer
+      parsed.data.studentAnswer,
+      ids
     );
 
     const prevLabels = parsed.data.previousMisconceptionLabels ?? [];

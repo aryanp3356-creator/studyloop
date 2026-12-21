@@ -29,9 +29,10 @@ import {
   getCardStatus,
   getMasteryTier,
   GRADE_METADATA,
-  reviewWithSM2,
+  previewReview,
   sortDueQueue,
 } from "@/lib/sm2";
+import { neutralTopic, selectRubric } from "@/lib/rubric";
 import type {
   GeneratedQuestion,
   Grade,
@@ -175,6 +176,8 @@ export function StudySessionView({
       if (!trimmedQ) {
         throw new Error("Question generator returned empty text.");
       }
+      const targets = selectRubric(concept.rubric, data.rubricPointIdsTargeted);
+      if (!targets) throw new Error("The question has no valid rubric. Try again.");
       return {
         question: trimmedQ,
         depthTier: data.depthTier ?? depth,
@@ -182,10 +185,8 @@ export function StudySessionView({
         hint:
           typeof data.hint === "string" && data.hint.trim()
             ? data.hint.trim()
-            : concept.rubric.map((r) => r.criterion).join(" · "),
-        rubricPointIdsTargeted: Array.isArray(data.rubricPointIdsTargeted)
-          ? data.rubricPointIdsTargeted
-          : concept.rubric.map((r) => r.id),
+            : "Try explaining one step at a time.",
+        rubricPointIdsTargeted: targets.map((point) => point.id),
         mode: data.mode === "live" ? "live" : "demo",
         provider: data.provider || "local-heuristic",
       };
@@ -227,6 +228,7 @@ export function StudySessionView({
     Promise.resolve().then(() => {
       if (!active) return;
       setPhase("answering");
+      setIsGrading(false);
       setAnswerText("");
       setRepairAnswerText("");
       setStudentConfidence(null);
@@ -279,18 +281,22 @@ export function StudySessionView({
     setConfidenceReminder(false);
     setGradeError(null);
     setIsGrading(true);
+    const signal = abortControllerRef.current?.signal;
 
     try {
       const res = await fetch("/api/grade", {
         method: "POST",
+        signal,
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           concept: activeConcept,
           question: questionData.question,
+          rubricPointIdsTargeted: questionData.rubricPointIdsTargeted,
           studentAnswer: answerText,
         }),
       });
       const data = await res.json();
+      if (signal?.aborted) return;
       if (!res.ok) {
         setGradeError(data.error || "Grading failed.");
         return;
@@ -319,9 +325,10 @@ export function StudySessionView({
         setPhase("final_review");
       }
     } catch {
+      if (signal?.aborted) return;
       setGradeError("Network error while grading your explanation.");
     } finally {
-      setIsGrading(false);
+      if (!signal?.aborted) setIsGrading(false);
     }
   }
 
@@ -332,20 +339,24 @@ export function StudySessionView({
 
     setGradeError(null);
     setIsGrading(true);
+    const signal = abortControllerRef.current?.signal;
 
     try {
       const prevMisLabels = initialGrading.misconceptions.map((m) => m.label);
       const res = await fetch("/api/grade", {
         method: "POST",
+        signal,
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           concept: activeConcept,
           question: questionData.question,
+          rubricPointIdsTargeted: questionData.rubricPointIdsTargeted,
           studentAnswer: repairAnswerText,
           previousMisconceptionLabels: prevMisLabels,
         }),
       });
       const data = await res.json();
+      if (signal?.aborted) return;
       if (!res.ok) {
         setGradeError(data.error || "Repair grading failed.");
         return;
@@ -359,9 +370,10 @@ export function StudySessionView({
       setOverrideReason("");
       setPhase("final_review");
     } catch {
+      if (signal?.aborted) return;
       setGradeError("Network error while grading repaired explanation.");
     } finally {
-      setIsGrading(false);
+      if (!signal?.aborted) setIsGrading(false);
     }
   }
 
@@ -441,9 +453,7 @@ export function StudySessionView({
 
   const liveSchedulePreview =
     activeConcept && studentConfidence
-      ? reviewWithSM2(activeConcept.schedule, overrideGrade, new Date(), {
-          studentConfidence,
-        })
+      ? previewReview(activeConcept.schedule, overrideGrade, studentConfidence)
       : null;
 
   const liveCalibration =
@@ -456,10 +466,9 @@ export function StudySessionView({
     !isLoadingQuestion &&
     !questionError;
 
-  const repairHeaderText =
-    initialGrading && initialGrading.grade <= 2
-      ? "1-Turn Socratic Repair · Missed the core concept — try once more with a hint"
-      : "1-Turn Socratic Repair · Almost there — refine your thinking";
+  const repairTopics = activeConcept && questionData && phase === "socratic_repair"
+    ? selectRubric(activeConcept.rubric, questionData.rubricPointIdsTargeted)
+    : null;
 
   return (
     <div className="grid gap-6 lg:grid-cols-[1fr_300px]">
@@ -538,8 +547,7 @@ export function StudySessionView({
                       ].label
                     }
                   </span>
-                  {activeConcept.attempts.some((a) => a.isSample) &&
-                    !activeConcept.attempts.some((a) => !a.isSample) && (
+                  {activeConcept.attempts.some((a) => a.isSample) && (
                       <span className="rounded border border-[#E6E1D6] bg-[#FAF8F4] px-1.5 py-0.5 text-[10px] font-medium text-[#78716C]">
                         Sample History
                       </span>
@@ -566,7 +574,7 @@ export function StudySessionView({
             </div>
 
             {/* Adaptive Misconception Focus Callout */}
-            {questionData?.targetMisconceptionFocus && (
+            {phase !== "socratic_repair" && questionData?.targetMisconceptionFocus && (
               <div className="mt-4 flex items-start gap-2.5 rounded-lg border border-[#FDE68A] bg-[#FFFBEB] px-3.5 py-2.5 text-xs text-[#92400E]">
                 <Target className="mt-0.5 h-4 w-4 shrink-0 text-[#B45309]" />
                 <div>
@@ -707,6 +715,8 @@ export function StudySessionView({
                         <button
                           key={conf}
                           id={`btn-confidence-${conf}`}
+                          aria-pressed={active}
+                          disabled={isGrading}
                           type="button"
                           onClick={() => {
                             setStudentConfidence(conf);
@@ -741,7 +751,7 @@ export function StudySessionView({
                   <textarea
                     id="textarea-student-answer"
                     rows={5}
-                    disabled={!questionReady}
+                    disabled={isGrading || !questionReady}
                     value={answerText}
                     onChange={(e) => setAnswerText(e.target.value)}
                     onKeyDown={(e) => {
@@ -765,7 +775,7 @@ export function StudySessionView({
                   <button
                     type="button"
                     onClick={handleRetryQuestion}
-                    disabled={isLoadingQuestion}
+                    disabled={isGrading || isLoadingQuestion}
                     className="inline-flex items-center gap-1.5 text-xs font-medium text-[#57534E] transition hover:text-[#18181B] cursor-pointer"
                   >
                     <RefreshCw className="h-3.5 w-3.5" />
@@ -800,32 +810,24 @@ export function StudySessionView({
                   <div className="flex items-center gap-2">
                     <RotateCcw className="h-4 w-4 text-[#B45309]" />
                     <h2 className="text-sm font-semibold text-[#92400E]">
-                      {repairHeaderText}
+                      Socratic Repair · Try once more with a hint
                     </h2>
                   </div>
                   <span className="rounded border border-[#FDE68A] bg-[#FEF3C7] px-2 py-0.5 font-mono-metric text-[11px] font-medium text-[#92400E]">
-                    Initial check: {initialGrading.grade}/5 · Confidence{" "}
+                    Confidence{" "}
                     {studentConfidence}/5
                   </span>
                 </div>
 
-                {/* Hit vs Refine status chips (never reveals keyIdea answer text) */}
-                <div className="flex flex-wrap gap-1.5">
-                  {initialGrading.evidenceChecks.map((check) => {
-                    const isHit = check.status === "hit";
-                    return (
-                      <span
-                        key={check.rubricPointId}
-                        className={`inline-flex items-center gap-1 rounded-md border px-2.5 py-1 text-xs font-medium ${
-                          isHit
-                            ? "border-[#D3E5DC] bg-[#F1F8F4] text-[#166534]"
-                            : "border-[#FDE68A] bg-white text-[#92400E]"
-                        }`}
-                      >
-                        {isHit ? "✓ Hit:" : "○ Refine:"} {check.criterion}
-                      </span>
-                    );
-                  })}
+                <div id="repair-topics" className="flex flex-wrap gap-1.5" aria-label="Question topics">
+                  {repairTopics?.map((point, index) => (
+                    <span
+                      key={point.id}
+                      className="rounded-md border border-[#E6E1D6] bg-white px-2.5 py-1 text-xs font-medium text-[#57534E]"
+                    >
+                      {neutralTopic(point.criterion, index)}
+                    </span>
+                  ))}
                 </div>
 
                 {/* 1-Sentence Non-Spoiling Socratic Hint */}
@@ -855,6 +857,7 @@ export function StudySessionView({
                   <textarea
                     id="textarea-repair-answer"
                     rows={4}
+                    disabled={isGrading}
                     value={repairAnswerText}
                     onChange={(e) => setRepairAnswerText(e.target.value)}
                     placeholder="Revise or expand your explanation targeting the missing mechanism…"
@@ -872,6 +875,7 @@ export function StudySessionView({
                   <button
                     id="btn-reveal-finish"
                     type="button"
+                    disabled={isGrading}
                     onClick={handleRevealWithoutRepair}
                     className="rounded-lg border border-[#E6E1D6] bg-white px-3.5 py-2 text-xs font-medium text-[#57534E] transition hover:bg-[#FAF8F4] hover:text-[#18181B] cursor-pointer"
                   >
@@ -966,15 +970,6 @@ export function StudySessionView({
                         </span>
                       </div>
                     </div>
-                    {liveCalibration.isBlindSpot && (
-                      <p className="mt-1.5 text-xs text-[#991B1B]">
-                        High confidence paired with a low rubric score indicates an{" "}
-                        <strong>Illusion of Competence</strong>. SM-2 schedules
-                        Blind Spots with an urgent shorter review interval (
-                        <span className="font-mono-metric">6h</span> from now
-                        instead of <span className="font-mono-metric">1 day</span>).
-                      </p>
-                    )}
                   </div>
                 )}
 
@@ -1089,6 +1084,7 @@ export function StudySessionView({
                         <button
                           key={g}
                           id={`btn-grade-${g}`}
+                          aria-pressed={active}
                           type="button"
                           onClick={() => setOverrideGrade(g)}
                           className={`rounded-lg border px-2 py-2 text-center transition cursor-pointer ${
@@ -1137,13 +1133,18 @@ export function StudySessionView({
                       id="sm2-preview-bar"
                       className="flex flex-wrap items-center justify-between gap-3 border-t border-[#EFECE4] pt-3"
                     >
-                      <div className="font-mono-metric text-xs text-[#57534E]">
+                      <div aria-live="polite" aria-atomic="true" className="font-mono-metric text-xs text-[#57534E]">
                         Next review:{" "}
                         <strong className="text-[#18181B]">
                           {formatIntervalLabel(liveSchedulePreview.intervalDays)}
                         </strong>{" "}
                         · EF {liveSchedulePreview.easinessFactor.toFixed(2)} · Rep{" "}
                         {liveSchedulePreview.repetitions}
+                        {liveSchedulePreview.explanation && (
+                          <p id="interval-explanation" className="mt-1 font-sans text-xs leading-relaxed text-[#92400E]">
+                            {liveSchedulePreview.explanation}
+                          </p>
+                        )}
                       </div>
 
                       <button

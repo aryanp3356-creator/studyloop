@@ -3,8 +3,18 @@ import type { ExtractedConceptDraft, StudyConcept } from "./types";
 
 const STORAGE_KEY = "studyloop.concepts.v1";
 
-function normalizeStoredConcept(concept: StudyConcept): StudyConcept {
+// The original OS 301 deck had exactly these three synthetic reviews.
+// Preserve explicit flags and never infer from a display title or an ID prefix.
+const seededAttempts = new Map([
+  ["sample-page-faults", "att-sample-pf-1"],
+  ["sample-tlb-locality", "att-sample-tlb-1"],
+  ["sample-cow-fork", "att-sample-cow-1"],
+]);
+
+export function normalizeStoredConcept(concept: StudyConcept): StudyConcept {
   const dueAt = getScheduleDueAt(concept.schedule);
+  const seed = concept.deckId === "deck-sample-os" && seededAttempts.get(concept.id);
+  const attempts = Array.isArray(concept.attempts) ? concept.attempts : [];
   return {
     ...concept,
     schedule: {
@@ -15,7 +25,11 @@ function normalizeStoredConcept(concept: StudyConcept): StudyConcept {
     pastMisconceptions: Array.isArray(concept.pastMisconceptions)
       ? concept.pastMisconceptions
       : [],
-    attempts: Array.isArray(concept.attempts) ? concept.attempts : [],
+    attempts: seed ? attempts.map((attempt) =>
+      attempt?.id === seed && attempt.isSample === undefined
+        ? { ...attempt, isSample: true }
+        : attempt
+    ) : attempts,
   };
 }
 
