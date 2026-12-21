@@ -51,6 +51,7 @@ export function StudyWorkspace() {
   });
   const [showStatusModal, setShowStatusModal] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+  const [prefillBioToken, setPrefillBioToken] = useState(0);
 
   useEffect(() => {
     let active = true;
@@ -327,13 +328,19 @@ export function StudyWorkspace() {
             onSelectConcept={setSelectedConceptId}
             onSaveAttempt={handleSaveAttempt}
             onLoadSampleLecture={handleLoadSampleLecture}
+            onTryBiology={() => {
+              setPrefillBioToken((n) => n + 1);
+              setActiveTab("ingest");
+            }}
             onNavigateIngest={() => setActiveTab("ingest")}
             onNavigateDashboard={() => setActiveTab("dashboard")}
           />
         ) : activeTab === "ingest" ? (
           <IngestView
+            key={`ingest-${prefillBioToken}`}
             onAddExtractedConcepts={handleAddExtractedConcepts}
             onLoadSampleOSDeck={handleLoadSampleLecture}
+            prefillBioToken={prefillBioToken}
           />
         ) : (
           <DashboardView

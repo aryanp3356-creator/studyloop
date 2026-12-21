@@ -82,11 +82,27 @@ async function main() {
       return el && el.textContent && el.textContent.includes("Demo Mode");
     });
 
-    // 2. Load Sample Lecture & verify Sample History badge + non-empty question
+    // 2a. Verify "Try High School Biology" button jumps straight into Cell Bio notes
+    await page.click("#btn-empty-try-bio");
+    await page.waitForSelector("#textarea-lecture-notes");
+    const bioNotesVal = await page.inputValue("#textarea-lecture-notes");
+    assert(
+      bioNotesVal.includes("Glycolysis"),
+      `Expected Cell Bio notes prefilled, got: ${bioNotesVal.slice(0, 80)}`
+    );
+    await page.click("#nav-tab-study");
+
+    // 2b. Load Sample Lecture & verify Sample History badge + non-empty question
     await page.click("#btn-empty-load-sample");
     await page.waitForSelector("#study-question-text");
     const firstQ = ((await page.textContent("#study-question-text")) || "").trim();
     assert(firstQ.length > 10, `Expected non-empty question, got: "${firstQ}"`);
+
+    const helperText = ((await page.textContent("#confidence-helper-text")) || "").trim();
+    assert(
+      helperText.includes("confident mistakes get reviewed sooner"),
+      `Expected confidence helper text, got: ${helperText}`
+    );
 
     const firstTitle = await page.textContent("h1");
     assert(
@@ -126,19 +142,46 @@ async function main() {
       "Expected Source Quote toggle to be hidden during Socratic Repair"
     );
 
-    // 4. Reveal & Finish -> verify Blind Spot 6h (urgent) + save
+    // 4. Reveal & Finish -> verify calm Blind Spot verdict + collapsed details by default + scheduler explanation
     await page.click("#btn-reveal-finish");
     await page.waitForSelector("#final-review-panel");
-    assert.equal((await page.innerText("#study-question-text")).trim(), firstQ);
-    const calText = await page.textContent("#calibration-result-card");
-    assert(calText?.includes("Blind Spot"), `Expected Blind Spot, got: ${calText}`);
+    const verdictText = ((await page.textContent("#verdict-headline")) || "").trim();
+    assert(
+      verdictText.includes("Blind Spot: You were sure, but missed this"),
+      `Expected plain-English Blind Spot verdict, got: ${verdictText}`
+    );
     const preview = await page.textContent("#sm2-preview-bar");
     assert(
-      preview?.includes("6h (urgent)"),
-      `Expected 6h (urgent) preview, got: ${preview}`
+      preview?.includes("In 6 hours"),
+      `Expected plain-English 'In 6 hours' preview, got: ${preview}`
     );
     const explanation = page.locator("#interval-explanation");
     assert.match(await explanation.innerText(), /5\/5 sure.*from 1 day to 6h/);
+
+    // Technical details and grade adjustment controls MUST be collapsed by default
+    assert.equal(
+      await page.locator("#tech-details-panel").count(),
+      0,
+      "Expected technical details panel collapsed by default"
+    );
+    assert.equal(
+      await page.locator("#adjust-grade-panel").count(),
+      0,
+      "Expected grade adjustment panel collapsed by default"
+    );
+
+    // Expand technical details -> rubric, source quote, question, and SM-2 math are one click away
+    await page.click("#btn-toggle-tech-details");
+    await page.waitForSelector("#tech-details-panel");
+    assert.equal((await page.innerText("#study-question-text")).trim(), firstQ);
+    const techText = (await page.textContent("#tech-details-panel")) || "";
+    assert(techText.includes("EF ") && techText.includes("Rep "), "Expected EF and Rep in details");
+    assert(techText.includes("Source Excerpt"), "Expected Source Excerpt in details");
+    assert(techText.includes("AI Conf "), "Expected AI confidence % in details");
+
+    // Expand "Adjust grade" -> verify dynamic scheduler-derived explanation updates
+    await page.click("#btn-toggle-adjust-grade");
+    await page.waitForSelector("#adjust-grade-panel");
     await page.click("#btn-grade-4");
     assert.equal(await explanation.count(), 0);
     await page.click("#btn-grade-1");
@@ -222,7 +265,9 @@ async function main() {
       0,
       "Prompt injection must skip Socratic Repair"
     );
-    // Override AI grade to verify AI vs Override clarity
+    // Expand "Adjust grade" and override AI grade to verify AI vs Override clarity
+    await page.click("#btn-toggle-adjust-grade");
+    await page.waitForSelector("#adjust-grade-panel");
     await page.click("#btn-grade-1");
     const ovPill = (await page.textContent("#override-summary-pill")) || "";
     assert(

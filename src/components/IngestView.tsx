@@ -21,15 +21,21 @@ import type { ExtractedConceptDraft } from "@/lib/types";
 interface IngestViewProps {
   onAddExtractedConcepts: (drafts: ExtractedConceptDraft[], deckTitle: string) => void;
   onLoadSampleOSDeck: () => void;
+  prefillBioToken?: number;
 }
 
 export function IngestView({
   onAddExtractedConcepts,
   onLoadSampleOSDeck,
+  prefillBioToken = 0,
 }: IngestViewProps) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const [deckTitleHint, setDeckTitleHint] = useState("");
-  const [notesText, setNotesText] = useState("");
+  const [deckTitleHint, setDeckTitleHint] = useState(() =>
+    prefillBioToken > 0 ? "BIO 204 · Cellular Respiration & GPCRs" : ""
+  );
+  const [notesText, setNotesText] = useState(() =>
+    prefillBioToken > 0 ? SAMPLE_BIOLOGY_LECTURE_NOTES : ""
+  );
   const [pdfMeta, setPdfMeta] = useState<{
     fileName: string;
     totalPages: number;
@@ -44,6 +50,14 @@ export function IngestView({
     provider: string;
     concepts: ExtractedConceptDraft[];
   } | null>(null);
+
+  function fillBiologyNotes() {
+    setErrorMsg(null);
+    setExtractInfo(null);
+    setPdfMeta(null);
+    setDeckTitleHint("BIO 204 · Cellular Respiration & GPCRs");
+    setNotesText(SAMPLE_BIOLOGY_LECTURE_NOTES);
+  }
 
   async function handlePdfUpload(file: File) {
     setErrorMsg(null);
@@ -156,15 +170,25 @@ export function IngestView({
               notes below. StudyLoop extracts atomic concepts and conceptual rubrics.
             </p>
           </div>
-          <button
-            id="btn-load-sample-lecture"
-            type="button"
-            onClick={onLoadSampleOSDeck}
-            className="inline-flex shrink-0 items-center gap-2 rounded-lg bg-[#1F6F50] px-4 py-2.5 text-sm font-medium text-white shadow-sm transition hover:bg-[#195940] cursor-pointer"
-          >
-            <Sparkles className="h-4 w-4" />
-            Load Sample Lecture
-          </button>
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <button
+              id="btn-load-sample-lecture"
+              type="button"
+              onClick={onLoadSampleOSDeck}
+              className="inline-flex shrink-0 items-center gap-2 rounded-lg bg-[#1F6F50] px-4 py-2.5 text-sm font-medium text-white shadow-sm transition hover:bg-[#195940] cursor-pointer"
+            >
+              <Sparkles className="h-4 w-4" />
+              Load Sample Lecture
+            </button>
+            <button
+              id="btn-ingest-try-bio"
+              type="button"
+              onClick={fillBiologyNotes}
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-[#E6E1D6] bg-white px-3.5 py-2.5 text-sm font-medium text-[#57534E] transition hover:border-[#C7C0B3] hover:text-[#18181B] cursor-pointer"
+            >
+              Try High School Biology
+            </button>
+          </div>
         </div>
       </section>
 

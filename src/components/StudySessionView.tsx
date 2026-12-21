@@ -60,8 +60,18 @@ interface StudySessionViewProps {
     resolvedMisconceptions?: string[];
   }) => void;
   onLoadSampleLecture: () => void;
+  onTryBiology: () => void;
   onNavigateIngest: () => void;
   onNavigateDashboard: () => void;
+}
+
+function formatFriendlyInterval(intervalDays: number): string {
+  if (intervalDays > 0 && intervalDays < 1) {
+    const hours = Math.max(1, Math.round(intervalDays * 24));
+    return `In ${hours} hour${hours === 1 ? "" : "s"}`;
+  }
+  if (intervalDays === 1) return "In 1 day";
+  return `In ${intervalDays} days`;
 }
 
 const DEPTH_BADGE_STYLES: Record<
@@ -96,6 +106,7 @@ export function StudySessionView({
   onSelectConcept,
   onSaveAttempt,
   onLoadSampleLecture,
+  onTryBiology,
   onNavigateIngest,
   onNavigateDashboard,
 }: StudySessionViewProps) {
@@ -142,6 +153,8 @@ export function StudySessionView({
 
   const [overrideGrade, setOverrideGrade] = useState<Grade>(3);
   const [overrideReason, setOverrideReason] = useState<string>("");
+  const [showAdjustGrade, setShowAdjustGrade] = useState(false);
+  const [showTechDetails, setShowTechDetails] = useState(false);
 
   const requestIdRef = useRef(0);
   const abortControllerRef = useRef<AbortController | null>(null);
@@ -240,6 +253,8 @@ export function StudySessionView({
       setGradeError(null);
       setShowCitation(false);
       setShowHint(false);
+      setShowAdjustGrade(false);
+      setShowTechDetails(false);
 
       if (!activeConcept) {
         abortControllerRef.current?.abort();
@@ -322,6 +337,8 @@ export function StudySessionView({
         setFinalGrading(grading);
         setOverrideGrade(grading.grade);
         setOverrideReason("");
+        setShowAdjustGrade(false);
+        setShowTechDetails(false);
         setPhase("final_review");
       }
     } catch {
@@ -368,6 +385,8 @@ export function StudySessionView({
       setResolvedMisconceptions(repaired.resolvedMisconceptions ?? []);
       setOverrideGrade(repaired.grade);
       setOverrideReason("");
+      setShowAdjustGrade(false);
+      setShowTechDetails(false);
       setPhase("final_review");
     } catch {
       if (signal?.aborted) return;
@@ -384,6 +403,8 @@ export function StudySessionView({
     setResolvedMisconceptions([]);
     setOverrideGrade(initialGrading.grade);
     setOverrideReason("");
+    setShowAdjustGrade(false);
+    setShowTechDetails(false);
     setPhase("final_review");
   }
 
@@ -438,6 +459,14 @@ export function StudySessionView({
             Load Sample Lecture (OS 301)
           </button>
           <button
+            id="btn-empty-try-bio"
+            type="button"
+            onClick={onTryBiology}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-[#E6E1D6] bg-white px-4 py-2.5 text-sm font-medium text-[#57534E] transition hover:border-[#C7C0B3] hover:text-[#18181B] cursor-pointer"
+          >
+            Try High School Biology
+          </button>
+          <button
             id="btn-empty-go-ingest"
             type="button"
             onClick={onNavigateIngest}
@@ -460,6 +489,28 @@ export function StudySessionView({
     studentConfidence && phase === "final_review"
       ? classifyCalibration(studentConfidence, overrideGrade)
       : null;
+
+  const verdictHeadline = (() => {
+    if (!finalGrading) return "";
+    if (finalGrading.isPromptInjection) {
+      return `${overrideGrade}/5 — That looked like a prompt override, not an answer`;
+    }
+    if (finalGrading.status === "off_topic") {
+      return `${overrideGrade}/5 — Off-topic answer`;
+    }
+    if (finalGrading.status === "insufficient_answer") {
+      return `${overrideGrade}/5 — Too brief to grade`;
+    }
+    if (liveCalibration?.isBlindSpot) {
+      return `${overrideGrade}/5 — Blind Spot: You were sure, but missed this`;
+    }
+    if (overrideGrade === 5) return "5/5 — Nailed it!";
+    if (overrideGrade === 4) return "4/5 — Strong grasp!";
+    if (overrideGrade === 3) return "3/5 — Right idea, a few gaps left";
+    if (overrideGrade === 2) return "2/5 — Good start, one piece missing";
+    if (overrideGrade === 1) return "1/5 — Partial recall, worth reviewing";
+    return "0/5 — Missed this one";
+  })();
 
   const questionReady =
     Boolean(questionData && questionData.question.trim().length > 0) &&
@@ -558,19 +609,21 @@ export function StudySessionView({
                 </h1>
               </div>
 
-              <div className="flex items-center gap-2 font-mono-metric text-xs text-[#57534E]">
-                <span className="rounded-md border border-[#E6E1D6] bg-[#FAF8F4] px-2.5 py-1">
-                  EF {activeConcept.schedule.easinessFactor.toFixed(2)}
-                </span>
-                <span className="rounded-md border border-[#E6E1D6] bg-[#FAF8F4] px-2.5 py-1">
-                  Rep {activeConcept.schedule.repetitions}
-                </span>
-                {activeConcept.schedule.intervalDays > 0 && (
+              {phase !== "final_review" && (
+                <div className="flex items-center gap-2 font-mono-metric text-xs text-[#57534E]">
                   <span className="rounded-md border border-[#E6E1D6] bg-[#FAF8F4] px-2.5 py-1">
-                    {formatIntervalLabel(activeConcept.schedule.intervalDays)}
+                    EF {activeConcept.schedule.easinessFactor.toFixed(2)}
                   </span>
-                )}
-              </div>
+                  <span className="rounded-md border border-[#E6E1D6] bg-[#FAF8F4] px-2.5 py-1">
+                    Rep {activeConcept.schedule.repetitions}
+                  </span>
+                  {activeConcept.schedule.intervalDays > 0 && (
+                    <span className="rounded-md border border-[#E6E1D6] bg-[#FAF8F4] px-2.5 py-1">
+                      {formatIntervalLabel(activeConcept.schedule.intervalDays)}
+                    </span>
+                  )}
+                </div>
+              )}
             </div>
 
             {/* Adaptive Misconception Focus Callout */}
@@ -595,7 +648,7 @@ export function StudySessionView({
                 </span>
 
                 {/* Hide source citation & rubric hint during Socratic Repair to prevent answer leaks */}
-                {phase !== "socratic_repair" ? (
+                {phase === "answering" ? (
                   <div className="flex items-center gap-2">
                     <button
                       type="button"
@@ -619,11 +672,11 @@ export function StudySessionView({
                       )}
                     </button>
                   </div>
-                ) : (
-                  <span className="text-[11px] font-medium text-[#B45309]">
+                ) : phase === "socratic_repair" ? (
+                  <span className="text-[11px] font-medium text-[#92400E]">
                     Question and source hidden until feedback
                   </span>
-                )}
+                ) : null}
               </div>
 
               {/* Even a valid "why" question can state the outcome in its premise. */}
@@ -670,14 +723,14 @@ export function StudySessionView({
                 </p>
               )}
 
-              {phase !== "socratic_repair" && showHint && questionData && (
+              {phase === "answering" && showHint && questionData && (
                 <div className="mt-3 rounded-lg border border-[#E6E1D6] bg-[#FAF8F4] px-3.5 py-2.5 text-xs text-[#57534E]">
                   <strong className="text-[#18181B]">Hint:</strong>{" "}
                   {questionData.hint}
                 </div>
               )}
 
-              {phase !== "socratic_repair" && showCitation && (
+              {phase === "answering" && showCitation && (
                 <blockquote
                   id="source-excerpt-box"
                   className="mt-3 rounded-lg border border-[#DBEAFE] bg-[#F8FAFF] px-4 py-3 text-xs leading-relaxed text-[#334155]"
@@ -747,6 +800,13 @@ export function StudySessionView({
                       );
                     })}
                   </div>
+                  <p
+                    id="confidence-helper-text"
+                    className="mt-2 text-[11px] text-[#78716C]"
+                  >
+                    Pick how sure you feel before submitting — confident mistakes get
+                    reviewed sooner.
+                  </p>
                 </div>
 
                 <div>
@@ -805,22 +865,21 @@ export function StudySessionView({
               </div>
             )}
 
-            {/* PHASE 2: 1-Turn Socratic Repair Loop */}
+            {/* PHASE 2: 1-Turn Socratic Repair Loop (spoiler-proof, visually calmer) */}
             {phase === "socratic_repair" && initialGrading && (
               <div
                 id="socratic-repair-panel"
-                className="mt-6 space-y-4 rounded-xl border border-[#FDE68A] bg-[#FFFDF7] p-5"
+                className="mt-6 space-y-4 rounded-xl border border-[#E6DEC8] bg-[#FFFDF8] p-5"
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
-                    <RotateCcw className="h-4 w-4 text-[#B45309]" />
-                    <h2 className="text-sm font-semibold text-[#92400E]">
+                    <RotateCcw className="h-4 w-4 text-[#92400E]" />
+                    <h2 className="text-sm font-semibold text-[#18181B]">
                       Socratic Repair · Try once more with a hint
                     </h2>
                   </div>
-                  <span className="rounded border border-[#FDE68A] bg-[#FEF3C7] px-2 py-0.5 font-mono-metric text-[11px] font-medium text-[#92400E]">
-                    Confidence{" "}
-                    {studentConfidence}/5
+                  <span className="font-mono-metric text-[11px] text-[#78716C]">
+                    Confidence {studentConfidence}/5
                   </span>
                 </div>
 
@@ -828,7 +887,7 @@ export function StudySessionView({
                   {repairTopics?.map((point, index) => (
                     <span
                       key={point.id}
-                      className="rounded-md border border-[#E6E1D6] bg-white px-2.5 py-1 text-xs font-medium text-[#57534E]"
+                      className="rounded-full border border-[#E6DEC8] bg-white px-2.5 py-0.5 text-[11px] font-medium text-[#57534E]"
                     >
                       {neutralTopic(point.criterion, index)}
                     </span>
@@ -836,9 +895,9 @@ export function StudySessionView({
                 </div>
 
                 {/* 1-Sentence Non-Spoiling Socratic Hint */}
-                <div className="rounded-lg border border-[#F59E0B]/30 bg-white p-3.5">
-                  <div className="text-[11px] font-semibold uppercase tracking-wider text-[#B45309]">
-                    Socratic Hint
+                <div className="rounded-lg border border-[#E6DEC8] bg-white px-4 py-3">
+                  <div className="text-[10px] font-semibold uppercase tracking-wider text-[#92400E]">
+                    Hint
                   </div>
                   <p
                     id="socratic-hint-text"
@@ -848,24 +907,25 @@ export function StudySessionView({
                   </p>
                 </div>
 
-                <div className="rounded-lg border border-[#E6E1D6] bg-[#FAF8F4] px-3 py-2 text-xs text-[#57534E]">
-                  <strong>Your first attempt:</strong> {answerText}
-                </div>
+                <p className="text-xs leading-relaxed text-[#78716C]">
+                  <span className="font-medium text-[#57534E]">Your first try:</span>{" "}
+                  “{answerText}”
+                </p>
 
                 <div>
                   <label
                     htmlFor="textarea-repair-answer"
-                    className="block text-xs font-semibold text-[#18181B]"
+                    className="block text-xs font-medium text-[#18181B]"
                   >
-                    Try Once More (incorporate the hint above):
+                    Try once more
                   </label>
                   <textarea
                     id="textarea-repair-answer"
-                    rows={4}
+                    rows={3}
                     disabled={isGrading}
                     value={repairAnswerText}
                     onChange={(e) => setRepairAnswerText(e.target.value)}
-                    placeholder="Revise or expand your explanation targeting the missing mechanism…"
+                    placeholder="Revise your explanation using the hint above…"
                     className="mt-1.5 w-full rounded-lg border border-[#E6E1D6] bg-white p-3 text-sm leading-relaxed text-[#18181B] placeholder:text-[#A8A29E] focus:border-[#1F6F50] focus:outline-none"
                   />
                 </div>
@@ -876,13 +936,13 @@ export function StudySessionView({
                   </div>
                 )}
 
-                <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
                   <button
                     id="btn-reveal-finish"
                     type="button"
                     disabled={isGrading}
                     onClick={handleRevealWithoutRepair}
-                    className="rounded-lg border border-[#E6E1D6] bg-white px-3.5 py-2 text-xs font-medium text-[#57534E] transition hover:bg-[#FAF8F4] hover:text-[#18181B] cursor-pointer"
+                    className="text-xs font-medium text-[#57534E] underline-offset-4 transition hover:text-[#18181B] hover:underline cursor-pointer"
                   >
                     Reveal &amp; Finish
                   </button>
@@ -899,268 +959,337 @@ export function StudySessionView({
                     ) : (
                       <CheckCircle2 className="h-4 w-4" />
                     )}
-                    {isGrading ? "Re-evaluating…" : "Submit Repaired Answer"}
+                    {isGrading ? "Re-evaluating…" : "Submit Retry"}
                   </button>
                 </div>
               </div>
             )}
 
-            {/* PHASE 3: Full Evidence Breakdown, Calibration & Human-in-the-Loop Override */}
+            {/* PHASE 3: Calm Default Feedback Card (Progressive Disclosure) */}
             {phase === "final_review" && finalGrading && (
-              <div id="final-review-panel" className="mt-6 space-y-5">
-                {/* Repair Resolution Banner */}
-                {wasRepaired &&
-                  initialGrading &&
-                  (finalGrading.grade > initialGrading.grade ||
-                    resolvedMisconceptions.length > 0) && (
-                    <div
-                      id="repair-resolved-banner"
-                      className="flex items-start gap-2.5 rounded-lg border border-[#A7F3D0] bg-[#ECFDF5] p-3.5 text-sm text-[#065F46]"
-                    >
-                      <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[#059669]" />
-                      <div>
-                        <div className="font-semibold">
-                          Socratic Repair Resolved! Grade improved{" "}
+              <div id="final-review-panel" className="mt-6 space-y-4">
+                {/* Main Calm Verdict Card */}
+                <div
+                  id="calibration-result-card"
+                  className={`rounded-xl border p-6 space-y-4 ${
+                    liveCalibration?.isBlindSpot
+                      ? "border-[#F3C6C6] bg-[#FEF9F9]"
+                      : overrideGrade >= 4
+                        ? "border-[#D3E5DC] bg-[#F7FBF9]"
+                        : "border-[#E6E1D6] bg-[#FAF8F4]"
+                  }`}
+                >
+                  {/* Repair Resolution Pill (when student improved on retry) */}
+                  {wasRepaired &&
+                    initialGrading &&
+                    (finalGrading.grade > initialGrading.grade ||
+                      resolvedMisconceptions.length > 0) && (
+                      <div
+                        id="repair-resolved-banner"
+                        className="inline-flex flex-wrap items-center gap-1.5 rounded-full border border-[#A7F3D0] bg-[#ECFDF5] px-3 py-1 text-xs font-medium text-[#065F46]"
+                      >
+                        <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-[#059669]" />
+                        <span>
+                          Socratic repair worked:{" "}
                           <span className="font-mono-metric">
                             {initialGrading.grade}/5 → {finalGrading.grade}/5
                           </span>
-                        </div>
+                        </span>
                         {resolvedMisconceptions.length > 0 && (
-                          <div className="mt-0.5 text-xs">
-                            Cleared misconception:{" "}
-                            <strong>{resolvedMisconceptions.join(", ")}</strong>
-                          </div>
+                          <span className="text-[#047857]">
+                            · Cleared: {resolvedMisconceptions.join(", ")}
+                          </span>
                         )}
                       </div>
-                    </div>
-                  )}
+                    )}
 
-                {/* Confidence Calibration Card */}
-                {liveCalibration && studentConfidence && (
-                  <div
-                    id="calibration-result-card"
-                    className={`rounded-lg border p-4 ${
-                      liveCalibration.isBlindSpot
-                        ? "border-[#FCA5A5] bg-[#FEF2F2]"
-                        : liveCalibration.quadrant === "mastered"
-                          ? "border-[#D3E5DC] bg-[#F1F8F4]"
-                          : "border-[#E6E1D6] bg-[#FAF8F4]"
-                    }`}
-                  >
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex items-center gap-2">
-                        {liveCalibration.isBlindSpot ? (
-                          <AlertTriangle className="h-4 w-4 text-[#B91C1C]" />
-                        ) : (
-                          <Target className="h-4 w-4 text-[#1F6F50]" />
-                        )}
-                        <span className="text-sm font-semibold text-[#18181B]">
-                          Confidence Calibration: {liveCalibration.label}
-                        </span>
-                      </div>
-                      <div className="flex flex-wrap items-center gap-2 font-mono-metric text-xs">
-                        <span className="rounded border border-[#E6E1D6] bg-white px-2 py-0.5 text-[#3F3F46]">
-                          Conf {studentConfidence}/5
-                        </span>
-                        <span className="rounded border border-[#E6E1D6] bg-white px-2 py-0.5 text-[#3F3F46]">
-                          {overrideGrade !== finalGrading.grade
-                            ? `AI: ${finalGrading.grade}/5 · Override: ${overrideGrade}/5`
-                            : `AI: ${finalGrading.grade}/5`}
-                        </span>
-                        <span className="rounded border border-[#E6E1D6] bg-white px-2 py-0.5 text-[#3F3F46]">
-                          Gap{" "}
-                          {liveCalibration.gap > 0
-                            ? `+${liveCalibration.gap}`
-                            : liveCalibration.gap}
-                        </span>
-                      </div>
-                    </div>
-                  </div>
-                )}
-
-                {/* Rubric Evidence Breakdown */}
-                <div className="rounded-lg border border-[#E6E1D6] bg-[#FAF8F4] p-4 space-y-3">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div>
-                      <h3 className="text-xs font-semibold uppercase tracking-wider text-[#57534E]">
-                        {finalGrading.isPromptInjection
-                          ? "Off-Topic / Prompt-Injection Guard"
-                          : "Evidence-First Rubric Breakdown"}
-                      </h3>
-                      <p className="mt-0.5 text-sm text-[#18181B]">
-                        {finalGrading.feedbackSummary}
-                      </p>
-                    </div>
-                    <div className="flex items-center gap-2 font-mono-metric text-xs">
-                      <span className="rounded border border-[#E6E1D6] bg-white px-2 py-1 text-[#57534E]">
-                        AI: {finalGrading.grade}/5
-                      </span>
-                      <span className="rounded border border-[#E6E1D6] bg-white px-2 py-1 text-[#57534E]">
-                        Conf {Math.round(finalGrading.confidence * 100)}%
-                      </span>
-                    </div>
-                  </div>
-
-                  <div className="space-y-2">
-                    {finalGrading.evidenceChecks.map((check) => {
-                      const badge =
-                        check.status === "hit"
-                          ? "border-[#D3E5DC] bg-[#F1F8F4] text-[#166534]"
-                          : check.status === "partial"
-                            ? "border-[#FDE68A] bg-[#FFFBEB] text-[#B45309]"
-                            : "border-[#FCA5A5] bg-[#FEF2F2] text-[#B91C1C]";
-                      return (
-                        <div
-                          key={check.rubricPointId}
-                          className="rounded-md border border-[#E6E1D6] bg-white p-3"
+                  {/* Big Plain-English Verdict Headline */}
+                  <div className="space-y-1.5">
+                    <div className="flex flex-wrap items-center gap-2.5">
+                      {liveCalibration?.isBlindSpot ? (
+                        <AlertTriangle className="h-5 w-5 shrink-0 text-[#B91C1C]" />
+                      ) : overrideGrade >= 4 ? (
+                        <CheckCircle2 className="h-5 w-5 shrink-0 text-[#1F6F50]" />
+                      ) : (
+                        <Target className="h-5 w-5 shrink-0 text-[#57534E]" />
+                      )}
+                      <h2
+                        id="verdict-headline"
+                        className="font-editorial text-2xl font-medium tracking-tight text-[#18181B]"
+                      >
+                        {verdictHeadline}
+                      </h2>
+                      {overrideGrade !== finalGrading.grade && (
+                        <span
+                          id="override-summary-pill"
+                          className="rounded-full border border-[#DBEAFE] bg-[#EFF6FF] px-2.5 py-0.5 font-mono-metric text-[11px] font-medium text-[#1D4ED8]"
                         >
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="text-xs font-semibold text-[#18181B]">
-                              {check.criterion}
-                            </span>
-                            <span
-                              className={`rounded border px-2 py-0.5 font-mono-metric text-[10px] font-semibold uppercase ${badge}`}
-                            >
-                              {check.status}
-                            </span>
+                          AI: {finalGrading.grade}/5 · Override: {overrideGrade}/5
+                        </span>
+                      )}
+                    </div>
+
+                    {/* Short 1–2 sentence plain-English takeaway */}
+                    <p className="text-sm leading-relaxed text-[#3F3F46]">
+                      {finalGrading.feedbackSummary}
+                    </p>
+                  </div>
+
+                  {/* Plain-English Misconception + Correction (when missed) */}
+                  {finalGrading.misconceptions.length > 0 && (
+                    <div
+                      id="misconceptions-caught-box"
+                      className="rounded-lg border border-[#F3C6C6] bg-white px-4 py-3 text-sm space-y-1.5"
+                    >
+                      {finalGrading.misconceptions.map((m, idx) => (
+                        <div key={idx}>
+                          <div className="flex items-center gap-1.5 text-xs font-semibold text-[#991B1B]">
+                            <MessageSquareWarning className="h-3.5 w-3.5 shrink-0" />
+                            <span>{m.label}</span>
                           </div>
-                          <p className="mt-1 text-xs text-[#57534E]">
-                            {check.evidence}
+                          <p className="mt-1 text-xs leading-relaxed text-[#3F3F46]">
+                            <strong className="text-[#166534]">
+                              Right idea:
+                            </strong>{" "}
+                            {m.correction}
                           </p>
                         </div>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                {/* Misconceptions Caught */}
-                {finalGrading.misconceptions.length > 0 && (
-                  <div
-                    id="misconceptions-caught-box"
-                    className="rounded-lg border border-[#FCA5A5] bg-[#FEF2F2] p-4 space-y-2"
-                  >
-                    <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#991B1B]">
-                      <MessageSquareWarning className="h-4 w-4" />
-                      Misconceptions Caught
-                    </div>
-                    {finalGrading.misconceptions.map((m, idx) => (
-                      <div
-                        key={idx}
-                        className="rounded-md border border-[#FECACA] bg-white p-3 text-xs"
-                      >
-                        <div className="font-semibold text-[#991B1B]">
-                          {m.label}
-                        </div>
-                        <p className="mt-1 text-[#57534E]">{m.explanation}</p>
-                        <p className="mt-1.5 text-[#166534]">
-                          <strong>Correction:</strong> {m.correction}
-                        </p>
-                      </div>
-                    ))}
-                  </div>
-                )}
-
-                {/* Human-in-the-Loop Grade Override + Live SM-2 Preview */}
-                <div className="rounded-xl border border-[#E6E1D6] bg-white p-4 shadow-xs space-y-3">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div>
-                      <h3 className="text-sm font-semibold text-[#18181B]">
-                        Human-in-the-Loop SM-2 Rating
-                      </h3>
-                      <p className="text-xs text-[#57534E]">
-                        Keep the AI’s grade or override 0–5 before updating your
-                        spaced-repetition schedule.
-                      </p>
-                    </div>
-                    {overrideGrade !== finalGrading.grade && (
-                      <span
-                        id="override-summary-pill"
-                        className="rounded-full border border-[#DBEAFE] bg-[#EFF6FF] px-2.5 py-0.5 font-mono-metric text-[11px] font-medium text-[#1D4ED8]"
-                      >
-                        AI: {finalGrading.grade}/5 · Override: {overrideGrade}/5
-                      </span>
-                    )}
-                  </div>
-
-                  <div className="grid grid-cols-6 gap-1.5">
-                    {([0, 1, 2, 3, 4, 5] as Grade[]).map((g) => {
-                      const active = overrideGrade === g;
-                      return (
-                        <button
-                          key={g}
-                          id={`btn-grade-${g}`}
-                          aria-pressed={active}
-                          type="button"
-                          onClick={() => setOverrideGrade(g)}
-                          className={`rounded-lg border px-2 py-2 text-center transition cursor-pointer ${
-                            active
-                              ? "border-[#18181B] bg-[#18181B] text-white"
-                              : "border-[#E6E1D6] bg-[#FAF8F4] text-[#3F3F46] hover:border-[#C7C0B3]"
-                          }`}
-                        >
-                          <div className="font-mono-metric text-sm font-semibold">
-                            {g}
-                          </div>
-                          <div
-                            className={`text-[10px] ${
-                              active ? "text-[#D4D4D8]" : "text-[#78716C]"
-                            }`}
-                          >
-                            {GRADE_METADATA[g].short}
-                          </div>
-                        </button>
-                      );
-                    })}
-                  </div>
-
-                  {overrideGrade !== finalGrading.grade && (
-                    <div className="flex flex-wrap items-center gap-1.5 pt-1">
-                      <span className="text-[11px] text-[#78716C]">Reason:</span>
-                      {OVERRIDE_REASONS.map((reason) => (
-                        <button
-                          key={reason}
-                          type="button"
-                          onClick={() => setOverrideReason(reason)}
-                          className={`rounded-full border px-2.5 py-0.5 text-[11px] transition cursor-pointer ${
-                            overrideReason === reason
-                              ? "border-[#1D4ED8] bg-[#EFF6FF] text-[#1D4ED8]"
-                              : "border-[#E6E1D6] bg-[#FAF8F4] text-[#57534E] hover:border-[#C7C0B3]"
-                          }`}
-                        >
-                          {reason}
-                        </button>
                       ))}
                     </div>
                   )}
 
+                  {/* Clear Next Review Line + Scheduler-Derived Confidence Shift Explanation */}
                   {liveSchedulePreview && (
                     <div
                       id="sm2-preview-bar"
-                      className="flex flex-wrap items-center justify-between gap-3 border-t border-[#EFECE4] pt-3"
+                      aria-live="polite"
+                      aria-atomic="true"
+                      className="rounded-lg border border-[#E6E1D6] bg-white px-4 py-3 space-y-1"
                     >
-                      <div aria-live="polite" aria-atomic="true" className="font-mono-metric text-xs text-[#57534E]">
-                        Next review:{" "}
-                        <strong className="text-[#18181B]">
-                          {formatIntervalLabel(liveSchedulePreview.intervalDays)}
-                        </strong>{" "}
-                        · EF {liveSchedulePreview.easinessFactor.toFixed(2)} · Rep{" "}
-                        {liveSchedulePreview.repetitions}
-                        {liveSchedulePreview.explanation && (
-                          <p id="interval-explanation" className="mt-1 font-sans text-xs leading-relaxed text-[#92400E]">
-                            {liveSchedulePreview.explanation}
-                          </p>
+                      <div className="flex flex-wrap items-center gap-2 text-sm text-[#18181B]">
+                        <Clock className="h-4 w-4 text-[#57534E]" />
+                        <span>
+                          Next review:{" "}
+                          <strong className="font-semibold">
+                            {formatFriendlyInterval(
+                              liveSchedulePreview.intervalDays
+                            )}
+                          </strong>
+                        </span>
+                      </div>
+                      {liveSchedulePreview.explanation && (
+                        <p
+                          id="interval-explanation"
+                          className="pl-6 text-xs leading-relaxed text-[#92400E]"
+                        >
+                          {liveSchedulePreview.explanation}
+                        </p>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Primary Action + Quiet Secondary "Adjust grade" */}
+                  <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+                    <button
+                      id="btn-toggle-adjust-grade"
+                      type="button"
+                      onClick={() => setShowAdjustGrade((v) => !v)}
+                      aria-expanded={showAdjustGrade}
+                      className="inline-flex items-center gap-1 text-sm font-medium text-[#57534E] underline-offset-4 transition hover:text-[#18181B] hover:underline cursor-pointer"
+                    >
+                      {showAdjustGrade ? "Hide grade adjustment" : "Adjust grade"}
+                      {showAdjustGrade ? (
+                        <ChevronUp className="h-3.5 w-3.5" />
+                      ) : (
+                        <ChevronDown className="h-3.5 w-3.5" />
+                      )}
+                    </button>
+
+                    <button
+                      id="btn-save-sm2-next"
+                      type="button"
+                      onClick={handleCommitAndNext}
+                      className="inline-flex items-center gap-2 rounded-lg bg-[#1F6F50] px-5 py-2.5 text-sm font-medium text-white shadow-sm transition hover:bg-[#195940] cursor-pointer"
+                    >
+                      Save &amp; Next Card
+                      <ArrowRight className="h-4 w-4" />
+                    </button>
+                  </div>
+
+                  {/* Expandable 0–5 Override Controls */}
+                  {showAdjustGrade && (
+                    <div
+                      id="adjust-grade-panel"
+                      className="space-y-3 border-t border-[#E6E1D6] pt-4"
+                    >
+                      <p className="text-xs text-[#57534E]">
+                        Disagree with the rating? Pick 0–5 to update your next
+                        review before saving.
+                      </p>
+
+                      <div className="grid grid-cols-6 gap-1.5">
+                        {([0, 1, 2, 3, 4, 5] as Grade[]).map((g) => {
+                          const active = overrideGrade === g;
+                          return (
+                            <button
+                              key={g}
+                              id={`btn-grade-${g}`}
+                              aria-pressed={active}
+                              type="button"
+                              onClick={() => setOverrideGrade(g)}
+                              className={`rounded-lg border px-2 py-2 text-center transition cursor-pointer ${
+                                active
+                                  ? "border-[#18181B] bg-[#18181B] text-white"
+                                  : "border-[#E6E1D6] bg-white text-[#3F3F46] hover:border-[#C7C0B3]"
+                              }`}
+                            >
+                              <div className="font-mono-metric text-sm font-semibold">
+                                {g}
+                              </div>
+                              <div
+                                className={`text-[10px] ${
+                                  active ? "text-[#D4D4D8]" : "text-[#78716C]"
+                                }`}
+                              >
+                                {GRADE_METADATA[g].short}
+                              </div>
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      {overrideGrade !== finalGrading.grade && (
+                        <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                          <span className="text-[11px] text-[#78716C]">Reason:</span>
+                          {OVERRIDE_REASONS.map((reason) => (
+                            <button
+                              key={reason}
+                              type="button"
+                              onClick={() => setOverrideReason(reason)}
+                              className={`rounded-full border px-2.5 py-0.5 text-[11px] transition cursor-pointer ${
+                                overrideReason === reason
+                                  ? "border-[#1D4ED8] bg-[#EFF6FF] text-[#1D4ED8]"
+                                  : "border-[#E6E1D6] bg-white text-[#57534E] hover:border-[#C7C0B3]"
+                              }`}
+                            >
+                              {reason}
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+
+                {/* Single Collapsible Technical Details Panel (collapsed by default) */}
+                <div className="rounded-xl border border-[#E6E1D6] bg-white">
+                  <button
+                    id="btn-toggle-tech-details"
+                    type="button"
+                    onClick={() => setShowTechDetails((v) => !v)}
+                    aria-expanded={showTechDetails}
+                    className="flex w-full items-center justify-between px-4 py-3 text-left text-xs font-medium text-[#57534E] transition hover:text-[#18181B] cursor-pointer"
+                  >
+                    <span>See rubric, source &amp; SM-2 math</span>
+                    {showTechDetails ? (
+                      <ChevronUp className="h-4 w-4 shrink-0" />
+                    ) : (
+                      <ChevronDown className="h-4 w-4 shrink-0" />
+                    )}
+                  </button>
+
+                  {showTechDetails && (
+                    <div
+                      id="tech-details-panel"
+                      className="space-y-4 border-t border-[#EFECE4] p-4"
+                    >
+                      {/* Raw SM-2 & Calibration Stats */}
+                      <div className="flex flex-wrap items-center gap-2 font-mono-metric text-[11px] text-[#57534E]">
+                        <span className="rounded border border-[#E6E1D6] bg-[#FAF8F4] px-2 py-1">
+                          AI: {finalGrading.grade}/5
+                          {overrideGrade !== finalGrading.grade
+                            ? ` · Override: ${overrideGrade}/5`
+                            : ""}
+                        </span>
+                        <span className="rounded border border-[#E6E1D6] bg-[#FAF8F4] px-2 py-1">
+                          AI Conf {Math.round(finalGrading.confidence * 100)}%
+                        </span>
+                        {studentConfidence && (
+                          <span className="rounded border border-[#E6E1D6] bg-[#FAF8F4] px-2 py-1">
+                            Self Conf {studentConfidence}/5
+                          </span>
+                        )}
+                        {liveCalibration && (
+                          <span className="rounded border border-[#E6E1D6] bg-[#FAF8F4] px-2 py-1">
+                            Gap{" "}
+                            {liveCalibration.gap > 0
+                              ? `+${liveCalibration.gap}`
+                              : liveCalibration.gap}
+                          </span>
+                        )}
+                        {liveSchedulePreview && (
+                          <>
+                            <span className="rounded border border-[#E6E1D6] bg-[#FAF8F4] px-2 py-1">
+                              EF {liveSchedulePreview.easinessFactor.toFixed(2)}
+                            </span>
+                            <span className="rounded border border-[#E6E1D6] bg-[#FAF8F4] px-2 py-1">
+                              Rep {liveSchedulePreview.repetitions}
+                            </span>
+                            <span className="rounded border border-[#E6E1D6] bg-[#FAF8F4] px-2 py-1">
+                              Interval{" "}
+                              {formatIntervalLabel(liveSchedulePreview.intervalDays)}
+                            </span>
+                          </>
                         )}
                       </div>
 
-                      <button
-                        id="btn-save-sm2-next"
-                        type="button"
-                        onClick={handleCommitAndNext}
-                        className="inline-flex items-center gap-2 rounded-lg bg-[#1F6F50] px-5 py-2.5 text-sm font-medium text-white shadow-sm transition hover:bg-[#195940] cursor-pointer"
+                      {/* Per-Criterion Rubric Evidence Breakdown */}
+                      <div className="space-y-2">
+                        <div className="text-[11px] font-semibold uppercase tracking-wider text-[#78716C]">
+                          {finalGrading.isPromptInjection
+                            ? "Off-Topic / Prompt-Injection Guard"
+                            : "Per-Criterion Rubric Breakdown"}
+                        </div>
+                        {finalGrading.evidenceChecks.map((check) => {
+                          const badge =
+                            check.status === "hit"
+                              ? "border-[#D3E5DC] bg-[#F1F8F4] text-[#166534]"
+                              : check.status === "partial"
+                                ? "border-[#FDE68A] bg-[#FFFBEB] text-[#B45309]"
+                                : "border-[#FCA5A5] bg-[#FEF2F2] text-[#B91C1C]";
+                          return (
+                            <div
+                              key={check.rubricPointId}
+                              className="rounded-md border border-[#E6E1D6] bg-[#FAF8F4] p-3"
+                            >
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="text-xs font-semibold text-[#18181B]">
+                                  {check.criterion}
+                                </span>
+                                <span
+                                  className={`rounded border px-2 py-0.5 font-mono-metric text-[10px] font-semibold uppercase ${badge}`}
+                                >
+                                  {check.status}
+                                </span>
+                              </div>
+                              <p className="mt-1 text-xs text-[#57534E]">
+                                {check.evidence}
+                              </p>
+                            </div>
+                          );
+                        })}
+                      </div>
+
+                      {/* Verbatim Source Quote */}
+                      <blockquote
+                        id="source-excerpt-box"
+                        className="rounded-lg border border-[#DBEAFE] bg-[#F8FAFF] px-4 py-3 text-xs leading-relaxed text-[#334155]"
                       >
-                        Save to SM-2 &amp; Next Card
-                        <ArrowRight className="h-4 w-4" />
-                      </button>
+                        <div className="mb-1 font-mono-metric text-[11px] font-semibold text-[#1D4ED8]">
+                          Source Excerpt · Page {activeConcept.pageNumber}
+                        </div>
+                        “{activeConcept.sourceQuote}”
+                      </blockquote>
                     </div>
                   )}
                 </div>
