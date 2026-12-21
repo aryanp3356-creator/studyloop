@@ -1,0 +1,397 @@
+"use client";
+
+import React, { useEffect, useMemo, useState } from "react";
+import {
+  BarChart3,
+  BookOpen,
+  Cpu,
+  FilePlus2,
+  Info,
+  RotateCcw,
+  Sparkles,
+  X,
+} from "lucide-react";
+import { buildSampleOSDeck } from "@/lib/sample-lectures";
+import { getCardStatus, sortDueQueue } from "@/lib/sm2";
+import {
+  clearStoredConcepts,
+  loadStoredConcepts,
+  materializeExtractedConcepts,
+  saveStoredConcepts,
+} from "@/lib/storage";
+import { applyReviewToConcept } from "@/lib/study-engine";
+import type {
+  ExtractedConceptDraft,
+  Grade,
+  GradingResult,
+  LLMRuntimeStatus,
+  QuestionDepth,
+  StudentConfidence,
+  StudyConcept,
+} from "@/lib/types";
+import { DashboardView } from "./DashboardView";
+import { IngestView } from "./IngestView";
+import { StudySessionView } from "./StudySessionView";
+
+type ActiveTab = "study" | "ingest" | "dashboard";
+
+export function StudyWorkspace() {
+  const [concepts, setConcepts] = useState<StudyConcept[]>([]);
+  const [hydrated, setHydrated] = useState(false);
+  const [activeTab, setActiveTab] = useState<ActiveTab>("study");
+  const [selectedConceptId, setSelectedConceptId] = useState<string | null>(null);
+  const [runtimeStatus, setRuntimeStatus] = useState<LLMRuntimeStatus>({
+    mode: "demo",
+    provider: "local-heuristic",
+    model: "deterministic-rubric-heuristic-v1",
+    configuredProviders: [],
+  });
+  const [showStatusModal, setShowStatusModal] = useState(false);
+  const [toast, setToast] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    Promise.resolve().then(() => {
+      if (!active) return;
+      setConcepts(loadStoredConcepts());
+      setHydrated(true);
+    });
+
+    fetch("/api/status")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data: LLMRuntimeStatus | null) => {
+        if (active && data) setRuntimeStatus(data);
+      })
+      .catch(() => {});
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!hydrated) return;
+    saveStoredConcepts(concepts);
+  }, [concepts, hydrated]);
+
+  useEffect(() => {
+    if (!toast) return;
+    const t = setTimeout(() => setToast(null), 4000);
+    return () => clearTimeout(t);
+  }, [toast]);
+
+  const dueCount = useMemo(
+    () => concepts.filter((c) => getCardStatus(c.schedule).isDue).length,
+    [concepts]
+  );
+
+  function handleLoadSampleLecture() {
+    const sample = buildSampleOSDeck(new Date());
+    setConcepts((prev) => {
+      const nonSample = prev.filter((c) => c.deckId !== "deck-sample-os");
+      return [...sample, ...nonSample];
+    });
+    const sorted = sortDueQueue(sample);
+    setSelectedConceptId(sorted[0]?.id ?? null);
+    setActiveTab("study");
+    setToast("Loaded OS 301 Sample Lecture (7 concepts across 4 pages).");
+  }
+
+  function handleResetAll() {
+    clearStoredConcepts();
+    setConcepts([]);
+    setSelectedConceptId(null);
+    setToast("Cleared local study data.");
+  }
+
+  function handleAddExtractedConcepts(
+    drafts: ExtractedConceptDraft[],
+    deckTitle: string
+  ) {
+    const materialized = materializeExtractedConcepts(drafts, deckTitle);
+    setConcepts((prev) => [...materialized, ...prev]);
+    setSelectedConceptId(materialized[0]?.id ?? null);
+    setActiveTab("study");
+    setToast(
+      `Added ${materialized.length} extracted concepts from "${deckTitle}".`
+    );
+  }
+
+  function handleSaveAttempt(payload: {
+    conceptId: string;
+    question: string;
+    depthTier: QuestionDepth;
+    studentAnswer: string;
+    studentConfidence: StudentConfidence;
+    grading: GradingResult;
+    overrideGrade: Grade;
+    overrideReason?: string;
+    wasRepaired?: boolean;
+    initialGradeBeforeRepair?: Grade;
+    resolvedMisconceptions?: string[];
+  }) {
+    const now = new Date();
+    let nextConcepts: StudyConcept[] = [];
+
+    setConcepts((prev) => {
+      nextConcepts = prev.map((c) =>
+        c.id === payload.conceptId
+          ? applyReviewToConcept({
+              concept: c,
+              question: payload.question,
+              depthTier: payload.depthTier,
+              studentAnswer: payload.studentAnswer,
+              studentConfidence: payload.studentConfidence,
+              grading: payload.grading,
+              overrideGrade: payload.overrideGrade,
+              overrideReason: payload.overrideReason,
+              wasRepaired: payload.wasRepaired,
+              initialGradeBeforeRepair: payload.initialGradeBeforeRepair,
+              resolvedMisconceptions: payload.resolvedMisconceptions,
+              now,
+            })
+          : c
+      );
+
+      const remainingQueue = sortDueQueue(
+        nextConcepts.filter((c) => c.id !== payload.conceptId),
+        now
+      );
+      const nextDue =
+        remainingQueue.find((c) => getCardStatus(c.schedule, now).isDue) ??
+        remainingQueue[0] ??
+        nextConcepts[0];
+      if (nextDue) {
+        setSelectedConceptId(nextDue.id);
+      }
+      return nextConcepts;
+    });
+
+    setToast("Saved SM-2 schedule & confidence calibration.");
+  }
+
+  function handleDrillConcept(conceptId: string) {
+    setSelectedConceptId(conceptId);
+    setActiveTab("study");
+  }
+
+  return (
+    <div className="min-h-screen flex flex-col bg-[#FAF8F4] text-[#18181B]">
+      {/* Top Editorial Navigation Bar */}
+      <header className="sticky top-0 z-20 border-b border-[#E6E1D6] bg-[#FAF8F4]/95 backdrop-blur-sm">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
+          <div className="flex items-center gap-3">
+            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#1F6F50] text-sm font-bold text-white">
+              S
+            </div>
+            <div>
+              <span className="font-editorial text-lg font-semibold tracking-tight text-[#18181B]">
+                StudyLoop
+              </span>
+              <span className="ml-2 hidden text-xs text-[#78716C] sm:inline">
+                Conceptual SM-2 Tutor
+              </span>
+            </div>
+          </div>
+
+          {/* Primary Tabs */}
+          <nav
+            aria-label="Workspace sections"
+            className="flex items-center gap-1 rounded-lg border border-[#E6E1D6] bg-white p-1"
+          >
+            <button
+              id="nav-tab-study"
+              type="button"
+              onClick={() => setActiveTab("study")}
+              className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition cursor-pointer ${
+                activeTab === "study"
+                  ? "bg-[#18181B] text-white"
+                  : "text-[#57534E] hover:text-[#18181B]"
+              }`}
+            >
+              <BookOpen className="h-3.5 w-3.5" />
+              Study Loop
+              {concepts.length > 0 && (
+                <span
+                  className={`rounded-full px-1.5 py-0.2 font-mono-metric text-[10px] ${
+                    activeTab === "study"
+                      ? "bg-[#1F6F50] text-white"
+                      : "bg-[#F1F8F4] text-[#166534]"
+                  }`}
+                >
+                  {dueCount}
+                </span>
+              )}
+            </button>
+
+            <button
+              id="nav-tab-ingest"
+              type="button"
+              onClick={() => setActiveTab("ingest")}
+              className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition cursor-pointer ${
+                activeTab === "ingest"
+                  ? "bg-[#18181B] text-white"
+                  : "text-[#57534E] hover:text-[#18181B]"
+              }`}
+            >
+              <FilePlus2 className="h-3.5 w-3.5" />
+              Ingest PDF / Notes
+            </button>
+
+            <button
+              id="nav-tab-dashboard"
+              type="button"
+              onClick={() => setActiveTab("dashboard")}
+              className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition cursor-pointer ${
+                activeTab === "dashboard"
+                  ? "bg-[#18181B] text-white"
+                  : "text-[#57534E] hover:text-[#18181B]"
+              }`}
+            >
+              <BarChart3 className="h-3.5 w-3.5" />
+              Mastery Dashboard
+            </button>
+          </nav>
+
+          {/* Runtime Badge & Quick Demo Controls */}
+          <div className="flex items-center gap-2">
+            <button
+              id="btn-runtime-status"
+              type="button"
+              onClick={() => setShowStatusModal(true)}
+              className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[11px] font-medium transition cursor-pointer ${
+                runtimeStatus.mode === "live"
+                  ? "border-[#D3E5DC] bg-[#F1F8F4] text-[#166534]"
+                  : "border-[#FDE68A] bg-[#FFFBEB] text-[#92400E]"
+              }`}
+            >
+              <Cpu className="h-3 w-3" />
+              {runtimeStatus.mode === "live"
+                ? `Live LLM · ${runtimeStatus.provider.toUpperCase()}`
+                : "Demo Mode — Add API key for live LLM"}
+            </button>
+
+            {concepts.length === 0 ? (
+              <button
+                id="btn-header-load-sample"
+                type="button"
+                onClick={handleLoadSampleLecture}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-[#1F6F50] px-3 py-1.5 text-xs font-medium text-white transition hover:bg-[#195940] cursor-pointer"
+              >
+                <Sparkles className="h-3.5 w-3.5" />
+                Load Sample Lecture
+              </button>
+            ) : (
+              <button
+                id="btn-reset-demo"
+                type="button"
+                onClick={handleResetAll}
+                title="Clear localStorage deck"
+                className="inline-flex items-center gap-1 rounded-lg border border-[#E6E1D6] bg-white px-2.5 py-1.5 text-xs font-medium text-[#57534E] transition hover:border-[#C7C0B3] hover:text-[#18181B] cursor-pointer"
+              >
+                <RotateCcw className="h-3.5 w-3.5" />
+                Reset
+              </button>
+            )}
+          </div>
+        </div>
+      </header>
+
+      {/* Main Content */}
+      <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-7 sm:px-6">
+        {!hydrated ? (
+          <div className="py-12 text-center text-sm text-[#78716C]">
+            Loading study workspace…
+          </div>
+        ) : activeTab === "study" ? (
+          <StudySessionView
+            concepts={concepts}
+            selectedConceptId={selectedConceptId}
+            onSelectConcept={setSelectedConceptId}
+            onSaveAttempt={handleSaveAttempt}
+            onLoadSampleLecture={handleLoadSampleLecture}
+            onNavigateIngest={() => setActiveTab("ingest")}
+          />
+        ) : activeTab === "ingest" ? (
+          <IngestView
+            onAddExtractedConcepts={handleAddExtractedConcepts}
+            onLoadSampleOSDeck={handleLoadSampleLecture}
+          />
+        ) : (
+          <DashboardView
+            concepts={concepts}
+            onDrillConcept={handleDrillConcept}
+            onLoadSampleLecture={handleLoadSampleLecture}
+          />
+        )}
+      </main>
+
+      {/* Toast Notification */}
+      {toast && (
+        <div
+          role="status"
+          className="fixed bottom-5 right-5 z-30 rounded-lg border border-[#D3E5DC] bg-[#18181B] px-4 py-2.5 text-xs font-medium text-white shadow-lg"
+        >
+          {toast}
+        </div>
+      )}
+
+      {/* Runtime / API Key Info Modal */}
+      {showStatusModal && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-40 flex items-center justify-center bg-black/30 p-4"
+        >
+          <div className="w-full max-w-md rounded-xl border border-[#E6E1D6] bg-white p-6 shadow-xl">
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-2">
+                <Info className="h-4 w-4 text-[#1F6F50]" />
+                <h2 className="font-editorial text-lg font-medium text-[#18181B]">
+                  AI Runtime &amp; Provider Configuration
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowStatusModal(false)}
+                className="rounded p-1 text-[#78716C] hover:bg-[#FAF8F4] hover:text-[#18181B] cursor-pointer"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="mt-4 space-y-3 text-xs leading-relaxed text-[#57534E]">
+              <p>
+                Current mode:{" "}
+                <strong className="text-[#18181B]">
+                  {runtimeStatus.mode === "live"
+                    ? `Live LLM (${runtimeStatus.provider} · ${runtimeStatus.model})`
+                    : "Demo Mode (Local Deterministic Heuristic)"}
+                </strong>
+              </p>
+              <p>
+                To enable live LLM concept extraction, adaptive questioning, and
+                rubric grading, add one of the following environment variables in{" "}
+                <code className="rounded bg-[#FAF8F4] px-1.5 py-0.5 font-mono-metric text-[#18181B]">
+                  .env.local
+                </code>{" "}
+                and restart the server:
+              </p>
+              <pre className="overflow-x-auto rounded-lg border border-[#E6E1D6] bg-[#FAF8F4] p-3 font-mono-metric text-[11px] text-[#18181B]">
+{`GEMINI_API_KEY=...
+# or OPENAI_API_KEY=...
+# or GROQ_API_KEY=...
+# optional: LLM_PROVIDER=gemini|openai|groq`}
+              </pre>
+              <p className="text-[11px] text-[#78716C]">
+                All SM-2 math, PDF page extraction, confidence calibration, and
+                localStorage persistence run deterministically in both Live and
+                Demo modes.
+              </p>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
