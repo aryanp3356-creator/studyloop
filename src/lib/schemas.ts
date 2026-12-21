@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { selectRubric } from "./rubric";
+import type { RubricPoint } from "./types";
 
 export const RubricPointSchema = z.object({
   id: z.string().min(1),
@@ -11,7 +13,11 @@ export const ExtractedConceptSchema = z.object({
   summary: z.string().min(10).max(500),
   sourceQuote: z.string().min(8).max(600),
   pageNumber: z.number().int().min(1).default(1),
-  rubric: z.array(RubricPointSchema).min(2).max(5),
+  rubric: z.array(RubricPointSchema).min(2).max(5).refine(
+    (points) => new Set(points.map((p) => p.id.trim())).size === points.length &&
+      points.every((p) => p.id.trim().length > 0),
+    "Each criterion needs a unique, nonempty ID."
+  ),
 });
 
 export const ConceptExtractionOutputSchema = z.object({
@@ -21,17 +27,21 @@ export const ConceptExtractionOutputSchema = z.object({
   concepts: z.array(ExtractedConceptSchema).max(10).default([]),
 });
 
-export const QuestionGenerationOutputSchema = z.object({
-  question: z
-    .string()
-    .trim()
-    .min(10, "Generated question must be non-empty.")
-    .max(800),
-  depthTier: z.enum(["recall", "explain", "apply"]),
-  targetMisconceptionFocus: z.string().nullable().default(null),
-  hint: z.string().trim().min(3).max(300),
-  rubricPointIdsTargeted: z.array(z.string()).min(1),
-});
+// Each visible ask owns exactly one ID. No separate, potentially wider list.
+export function questionSchemaFor(rubric: RubricPoint[]) {
+  return z.object({
+    parts: z.array(z.object({
+      rubricPointId: z.string().min(1),
+      ask: z.string().trim().min(10).max(400),
+    })).min(1).max(3),
+    targetMisconceptionFocus: z.string().nullable().default(null),
+    hint: z.string().trim().min(3).max(300),
+  }).refine(({ parts }) =>
+    selectRubric(rubric, parts.map((p) => p.rubricPointId)) !== null &&
+    new Set(parts.map((p) => p.ask.toLowerCase())).size === parts.length,
+    "Use distinct questions and distinct IDs from the provided rubric."
+  );
+}
 
 export const EvidenceCheckSchema = z.object({
   rubricPointId: z.string().min(1),
@@ -61,6 +71,17 @@ export const GradingOutputSchema = z.object({
   confidence: z.number().min(0).max(1),
   feedbackSummary: z.string().min(5).max(600),
 });
+
+export function gradingSchemaFor(rubric: RubricPoint[]) {
+  return GradingOutputSchema.refine(({ evidenceChecks, status, grade }) => {
+    if (status !== "graded") {
+      if (grade !== 0) return false;
+      if (!evidenceChecks.length) return true;
+    }
+    return evidenceChecks.length === rubric.length &&
+      selectRubric(rubric, evidenceChecks.map((check) => check.rubricPointId)) !== null;
+  }, "Return exactly one evidence check per requested ID. Off-topic answers score zero.");
+}
 
 export function extractJsonObject(raw: string): unknown {
   const trimmed = raw.trim();

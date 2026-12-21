@@ -110,13 +110,27 @@ export function classifyCalibration(
   };
 }
 
-export function formatIntervalLabel(intervalDays: number): string {
+export function formatIntervalLabel(intervalDays: number, markUrgent = true): string {
   if (intervalDays > 0 && intervalDays < 1) {
     const hours = Math.max(1, Math.round(intervalDays * 24));
-    return `${hours}h (urgent)`;
+    return markUrgent ? `${hours}h (urgent)` : `${hours}h`;
   }
   if (intervalDays === 1) return "1 day";
   return `${intervalDays} days`;
+}
+
+export function previewReview(
+  schedule: SM2Schedule,
+  grade: Grade,
+  confidence: StudentConfidence,
+  now = new Date()
+) {
+  const baseline = reviewWithSM2(schedule, grade, now);
+  const adjusted = reviewWithSM2(schedule, grade, now, { studentConfidence: confidence });
+  const explanation = baseline.intervalDays === adjusted.intervalDays
+    ? null
+    : `You were ${confidence}/5 sure and rated ${grade}/5 — moving review from ${formatIntervalLabel(baseline.intervalDays, false)} to ${formatIntervalLabel(adjusted.intervalDays, false)}.`;
+  return { ...adjusted, explanation };
 }
 
 export function assertValidGrade(grade: number): asserts grade is Grade {
