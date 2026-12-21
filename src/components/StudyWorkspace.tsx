@@ -179,16 +179,16 @@ export function StudyWorkspace() {
     <div className="min-h-screen flex flex-col bg-[#FAF8F4] text-[#18181B]">
       {/* Top Editorial Navigation Bar */}
       <header className="sticky top-0 z-20 border-b border-[#E6E1D6] bg-[#FAF8F4]/95 backdrop-blur-sm">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
-          <div className="flex items-center gap-3">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2.5 px-4 py-2.5 sm:px-6 lg:flex-nowrap">
+          <div className="flex shrink-0 items-center gap-2.5">
             <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#1F6F50] text-sm font-bold text-white">
               S
             </div>
-            <div>
+            <div className="flex items-baseline whitespace-nowrap">
               <span className="font-editorial text-lg font-semibold tracking-tight text-[#18181B]">
                 StudyLoop
               </span>
-              <span className="ml-2 hidden text-xs text-[#78716C] sm:inline">
+              <span className="ml-2 hidden text-xs text-[#78716C] xl:inline">
                 Conceptual SM-2 Tutor
               </span>
             </div>
@@ -197,13 +197,13 @@ export function StudyWorkspace() {
           {/* Primary Tabs */}
           <nav
             aria-label="Workspace sections"
-            className="flex items-center gap-1 rounded-lg border border-[#E6E1D6] bg-white p-1"
+            className="flex shrink-0 items-center gap-1 rounded-lg border border-[#E6E1D6] bg-white p-1"
           >
             <button
               id="nav-tab-study"
               type="button"
               onClick={() => setActiveTab("study")}
-              className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition cursor-pointer ${
+              className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md px-2.5 py-1.5 text-xs font-medium transition cursor-pointer ${
                 activeTab === "study"
                   ? "bg-[#18181B] text-white"
                   : "text-[#57534E] hover:text-[#18181B]"
@@ -228,44 +228,44 @@ export function StudyWorkspace() {
               id="nav-tab-ingest"
               type="button"
               onClick={() => setActiveTab("ingest")}
-              className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition cursor-pointer ${
+              className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md px-2.5 py-1.5 text-xs font-medium transition cursor-pointer ${
                 activeTab === "ingest"
                   ? "bg-[#18181B] text-white"
                   : "text-[#57534E] hover:text-[#18181B]"
               }`}
             >
               <FilePlus2 className="h-3.5 w-3.5" />
-              Ingest PDF / Notes
+              Ingest
             </button>
 
             <button
               id="nav-tab-dashboard"
               type="button"
               onClick={() => setActiveTab("dashboard")}
-              className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition cursor-pointer ${
+              className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md px-2.5 py-1.5 text-xs font-medium transition cursor-pointer ${
                 activeTab === "dashboard"
                   ? "bg-[#18181B] text-white"
                   : "text-[#57534E] hover:text-[#18181B]"
               }`}
             >
               <BarChart3 className="h-3.5 w-3.5" />
-              Mastery Dashboard
+              Dashboard
             </button>
           </nav>
 
           {/* Runtime Badge & Quick Demo Controls */}
-          <div className="flex items-center gap-2">
+          <div className="flex shrink-0 items-center gap-2">
             <button
               id="btn-runtime-status"
               type="button"
               onClick={() => setShowStatusModal(true)}
-              className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[11px] font-medium transition cursor-pointer ${
+              className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 py-1 text-[11px] font-medium transition cursor-pointer ${
                 runtimeStatus.mode === "live"
                   ? "border-[#D3E5DC] bg-[#F1F8F4] text-[#166534]"
                   : "border-[#FDE68A] bg-[#FFFBEB] text-[#92400E]"
               }`}
             >
-              <Cpu className="h-3 w-3" />
+              <Cpu className="h-3 w-3 shrink-0" />
               {runtimeStatus.mode === "live"
                 ? `Live LLM · ${runtimeStatus.provider.toUpperCase()}`
                 : "Demo Mode — Add API key for live LLM"}
@@ -276,10 +276,10 @@ export function StudyWorkspace() {
                 id="btn-header-load-sample"
                 type="button"
                 onClick={handleLoadSampleLecture}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-[#1F6F50] px-3 py-1.5 text-xs font-medium text-white transition hover:bg-[#195940] cursor-pointer"
+                className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg bg-[#1F6F50] px-3 py-1.5 text-xs font-medium text-white transition hover:bg-[#195940] cursor-pointer"
               >
                 <Sparkles className="h-3.5 w-3.5" />
-                Load Sample Lecture
+                Load Sample
               </button>
             ) : (
               <button
@@ -287,7 +287,7 @@ export function StudyWorkspace() {
                 type="button"
                 onClick={handleResetAll}
                 title="Clear localStorage deck"
-                className="inline-flex items-center gap-1 rounded-lg border border-[#E6E1D6] bg-white px-2.5 py-1.5 text-xs font-medium text-[#57534E] transition hover:border-[#C7C0B3] hover:text-[#18181B] cursor-pointer"
+                className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border border-[#E6E1D6] bg-white px-2.5 py-1.5 text-xs font-medium text-[#57534E] transition hover:border-[#C7C0B3] hover:text-[#18181B] cursor-pointer"
               >
                 <RotateCcw className="h-3.5 w-3.5" />
                 Reset
