@@ -87,7 +87,8 @@ async function main() {
     await demo.getByRole("button", { name: "2", exact: true }).click();
     assert.match(await page.innerText("#example-interval"), /1 day/);
     await demo.getByRole("button", { name: "5", exact: true }).click();
-    assert.match(await page.innerText("#example-interval"), /6h/);
+    assert.match(await page.innerText("#example-interval"), /6 hours/);
+    assert.match(await page.innerText("#example-interval"), /Blind Spot/);
     await page.click("#try-example");
     await page.waitForSelector("#study-question-text");
     assert.match(await page.inputValue("#textarea-student-answer"), /hardware failure/);

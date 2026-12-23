@@ -83,11 +83,10 @@ export function DashboardView({
       <div className="mx-auto max-w-2xl rounded-xl border border-[#E6E1D6] bg-white p-10 text-center shadow-[0_1px_2px_rgba(24,24,27,0.04)]">
         <Gauge className="mx-auto h-8 w-8 text-[#1F6F50]" />
         <h1 className="mt-3 font-editorial text-2xl font-medium text-[#18181B]">
-          Mastery Dashboard is waiting for your first deck
+          See your progress here
         </h1>
         <p className="mt-2 text-sm text-[#57534E]">
-          Load the sample Operating Systems lecture or ingest your own notes to track
-          SM-2 intervals, blind spots, and misconceptions.
+          Try the sample lesson or add notes to see what’s due and where you need practice.
         </p>
         <button
           type="button"
@@ -104,10 +103,10 @@ export function DashboardView({
   return (
     <div id="mastery-dashboard" className="space-y-6">
       {/* KPI Strip */}
-      <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <section className="grid grid-cols-2 gap-3 min-[900px]:grid-cols-4">
         <div className="rounded-xl border border-[#E6E1D6] bg-white p-4 shadow-[0_1px_2px_rgba(24,24,27,0.04)]">
           <div className="flex items-center justify-between text-xs font-medium text-[#57534E]">
-            <span>Due Now / Overdue</span>
+            <span>Due now</span>
             <CalendarClock className="h-4 w-4 text-[#1F6F50]" />
           </div>
           <div
@@ -115,7 +114,7 @@ export function DashboardView({
             className="mt-2 font-mono-metric text-2xl font-semibold text-[#18181B]"
           >
             {dueQueue.length}
-            <span className="ml-1.5 text-xs font-normal text-[#78716C]">
+            <span className="ml-1.5 text-xs font-normal text-[#625E57]">
               / {concepts.length} concepts
             </span>
           </div>
@@ -123,7 +122,7 @@ export function DashboardView({
 
         <div className="rounded-xl border border-[#E6E1D6] bg-white p-4 shadow-[0_1px_2px_rgba(24,24,27,0.04)]">
           <div className="flex items-center justify-between text-xs font-medium text-[#57534E]">
-            <span>High Mastery Concepts</span>
+            <span>Strong topics</span>
             <CheckCircle2 className="h-4 w-4 text-[#1F6F50]" />
           </div>
           <div
@@ -131,7 +130,7 @@ export function DashboardView({
             className="mt-2 font-mono-metric text-2xl font-semibold text-[#18181B]"
           >
             {masteredCount}
-            <span className="ml-1.5 text-xs font-normal text-[#78716C]">
+            <span className="ml-1.5 text-xs font-normal text-[#625E57]">
               ({Math.round((masteredCount / Math.max(1, concepts.length)) * 100)}%)
             </span>
           </div>
@@ -139,7 +138,7 @@ export function DashboardView({
 
         <div className="rounded-xl border border-[#FCA5A5] bg-[#FFFDFC] p-4 shadow-[0_1px_2px_rgba(24,24,27,0.04)]">
           <div className="flex items-center justify-between text-xs font-medium text-[#991B1B]">
-            <span>Blind Spots (High Conf · Low Score)</span>
+            <span>Blind spots</span>
             <AlertTriangle className="h-4 w-4 text-[#B91C1C]" />
           </div>
           <div
@@ -147,7 +146,7 @@ export function DashboardView({
             className="mt-2 font-mono-metric text-2xl font-semibold text-[#B91C1C]"
           >
             {calibration.blindSpotCount}
-            <span className="ml-1.5 text-xs font-normal text-[#78716C]">
+            <span className="ml-1.5 text-xs font-normal text-[#625E57]">
               across {calibration.totalAttempts} reviews
               {calibration.sampleAttemptsCount > 0 &&
                 ` (${calibration.sampleAttemptsCount} sample)`}
@@ -157,7 +156,7 @@ export function DashboardView({
 
         <div className="rounded-xl border border-[#E6E1D6] bg-white p-4 shadow-[0_1px_2px_rgba(24,24,27,0.04)]">
           <div className="flex items-center justify-between text-xs font-medium text-[#57534E]">
-            <span>Human-in-the-Loop Overrides</span>
+            <span>Grades you changed</span>
             <Compass className="h-4 w-4 text-[#1D4ED8]" />
           </div>
           <div
@@ -165,42 +164,35 @@ export function DashboardView({
             className="mt-2 font-mono-metric text-2xl font-semibold text-[#18181B]"
           >
             {overrideCount}
-            <span className="ml-1.5 text-xs font-normal text-[#78716C]">
-              avg gap{" "}
-              {calibration.averageGap > 0
-                ? `+${calibration.averageGap}`
-                : calibration.averageGap}
-            </span>
           </div>
         </div>
       </section>
 
       {personal.length > 0 && (
         <section className="rounded-xl border border-[#D3E5DC] bg-[#F1F8F4] p-5">
-          <h2 className="font-editorial text-xl">What changed after a hint?</h2>
+          <h2 className="font-editorial text-xl">Your first attempts</h2>
           <p className="mt-1 text-sm leading-relaxed">
-            Across {personal.length} graded {personal.length === 1 ? "answer" : "answers"}, you
-            had <strong>{misses.length} confident {misses.length === 1 ? "miss" : "misses"}</strong>
-            {misses.length > 0 && <> and brought <strong>{repaired.length}</strong> of those up to 4/5 or higher on retry</>}.
+            You had <strong>{misses.length} confident {misses.length === 1 ? "miss" : "misses"}</strong>{" "}
+            in {personal.length} graded {personal.length === 1 ? "answer" : "answers"}.
+            {misses.some(a => a.wasRepaired) && <> On retry, <strong>{repaired.length}</strong> reached 4/5 or higher.</>}
           </p>
           <p className="mt-2 text-xs text-[#57534E]">
-            First attempts with confidence ≥ 4 and grade below 3. Excludes seeded history and uses grades before manual adjustments.
+            A confident miss means you felt at least 4/5 sure and scored below 3. This count skips sample history and uses your original grades.
           </p>
         </section>
       )}
 
       {/* Main Grid: Due Queue + 4-Quadrant Calibration Matrix */}
-      <div className="grid gap-6 lg:grid-cols-2">
+      <div className="grid gap-5 min-[900px]:grid-cols-2">
         {/* Due Today Queue */}
-        <section className="rounded-xl border border-[#E6E1D6] bg-white p-5 shadow-[0_1px_2px_rgba(24,24,27,0.04)]">
+        <section className="rounded-xl border border-[#E6E1D6] bg-white p-4 sm:p-5 shadow-[0_1px_2px_rgba(24,24,27,0.04)]">
           <div className="flex items-center justify-between border-b border-[#EFECE4] pb-3">
             <div>
-              <h2 className="font-editorial text-lg font-medium text-[#18181B]">
-                Due-Now Queue
+              <h2 className="font-editorial text-xl font-medium text-[#18181B]">
+                Review now
               </h2>
               <p className="text-xs text-[#57534E]">
-                Strictly filtered by exact <code className="font-mono-metric">dueAt ≤ now</code>.
-                Future 6h Blind Spots appear under Upcoming.
+                Start with a topic below. Later reviews are listed under Upcoming.
               </p>
             </div>
             <span className="rounded-full bg-[#F1F8F4] px-2.5 py-0.5 font-mono-metric text-xs font-medium text-[#166534]">
@@ -238,9 +230,8 @@ export function DashboardView({
                           {status.relativeLabel}
                         </span>
                       </div>
-                      <div className="mt-0.5 font-mono-metric text-[11px] text-[#78716C]">
-                        p.{concept.pageNumber} · EF{" "}
-                        {concept.schedule.easinessFactor.toFixed(2)} · {tier} tier
+                      <div className="mt-0.5 font-mono-metric text-[11px] text-[#625E57]">
+                        Page {concept.pageNumber} · {tier === "high" ? "Strong" : tier === "medium" ? "Building" : "Learning"}
                       </div>
                     </div>
 
@@ -260,9 +251,9 @@ export function DashboardView({
 
           {upcomingSoon.length > 0 && (
             <div className="mt-4 border-t border-[#EFECE4] pt-3">
-              <div className="mb-2 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#78716C]">
+              <div className="mb-2 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#625E57]">
                 <Clock className="h-3.5 w-3.5" />
-                Upcoming Scheduled
+                Upcoming
               </div>
               <div className="space-y-1.5">
                 {upcomingSoon.map((concept) => {
@@ -282,7 +273,7 @@ export function DashboardView({
                         className={`shrink-0 rounded px-1.5 py-0.5 font-mono-metric text-[10px] font-medium ${
                           isUrgent
                             ? "bg-[#FFFBEB] text-[#B45309]"
-                            : "bg-[#FAF8F4] text-[#78716C]"
+                            : "bg-[#FAF8F4] text-[#625E57]"
                         }`}
                       >
                         {status.relativeLabel}
@@ -299,16 +290,15 @@ export function DashboardView({
         {/* 4-Quadrant Confidence Calibration Matrix */}
         <section
           id="calibration-matrix-card"
-          className="rounded-xl border border-[#E6E1D6] bg-white p-5 shadow-[0_1px_2px_rgba(24,24,27,0.04)]"
+          className="rounded-xl border border-[#E6E1D6] bg-white p-4 sm:p-5 shadow-[0_1px_2px_rgba(24,24,27,0.04)]"
         >
           <div className="flex flex-wrap items-start justify-between gap-2 border-b border-[#EFECE4] pb-3">
             <div>
-              <h2 className="font-editorial text-lg font-medium text-[#18181B]">
-                “Illusion of Competence” Calibration Matrix
+              <h2 className="font-editorial text-xl font-medium text-[#18181B]">
+                Confidence vs. results
               </h2>
               <p className="text-xs text-[#57534E]">
-                Self-rated confidence (1–5) vs. final SM-2 rating (0–5). Blind Spots
-                trigger urgent 6h intervals.
+                When you feel sure but score below 3, you’ll review again in 6 hours.
               </p>
             </div>
             {calibration.sampleAttemptsCount > 0 && (
@@ -324,7 +314,7 @@ export function DashboardView({
           <div className="mt-4 grid grid-cols-2 gap-3">
             <div className="rounded-lg border border-[#FCA5A5] bg-[#FEF2F2] p-3.5">
               <div className="flex items-center justify-between text-xs font-semibold text-[#991B1B]">
-                <span>Blind Spot ⚠️</span>
+                <span>Blind spot</span>
                 <span className="font-mono-metric text-base">
                   {calibration.counts.blind_spot}
                 </span>
@@ -353,14 +343,14 @@ export function DashboardView({
                   {calibration.counts.needs_work}
                 </span>
               </div>
-              <p className="mt-1 text-[11px] text-[#78716C]">
+              <p className="mt-1 text-[11px] text-[#625E57]">
                 Low confidence (1–3) · Low score (0–2)
               </p>
             </div>
 
             <div className="rounded-lg border border-[#DBEAFE] bg-[#EFF6FF] p-3.5">
               <div className="flex items-center justify-between text-xs font-semibold text-[#1D4ED8]">
-                <span>Lucky / Underconfident</span>
+                <span>Better than expected</span>
                 <span className="font-mono-metric text-base">
                   {calibration.counts.underconfident}
                 </span>
@@ -389,7 +379,7 @@ export function DashboardView({
                 : `AI: ${calibration.blindSpotConcepts[0].aiGrade}/5`}
               )
               {calibration.blindSpotConcepts[0].isSample && (
-                <span className="ml-1.5 rounded border border-[#E6E1D6] bg-white px-1.5 py-0.2 text-[10px] text-[#78716C]">
+                <span className="ml-1.5 rounded border border-[#E6E1D6] bg-white px-1.5 py-0.2 text-[10px] text-[#625E57]">
                   Sample History
                 </span>
               )}
@@ -402,7 +392,7 @@ export function DashboardView({
               className="mt-3 rounded-lg border border-[#DBEAFE] bg-[#F8FAFF] px-3 py-2.5 text-xs text-[#1E3A8A]"
             >
               <div className="font-semibold text-[#1D4ED8]">
-                Human-in-the-Loop Audit Trail
+                Grades you changed
               </div>
               <div className="mt-1 space-y-1">
                 {calibration.recentOverrides.slice(0, 3).map((ov, i) => (
@@ -425,15 +415,14 @@ export function DashboardView({
       </div>
 
       {/* 14-Day Review Forecast Chart */}
-      <section className="rounded-xl border border-[#E6E1D6] bg-white p-5 shadow-[0_1px_2px_rgba(24,24,27,0.04)]">
+      <section className="min-w-0 overflow-x-auto rounded-xl border border-[#E6E1D6] bg-white p-5">
         <div className="flex items-center justify-between border-b border-[#EFECE4] pb-3">
           <div>
-            <h2 className="font-editorial text-lg font-medium text-[#18181B]">
-              14-Day SM-2 Review Forecast
+            <h2 className="font-editorial text-xl font-medium text-[#18181B]">
+              The next 14 days
             </h2>
             <p className="text-xs text-[#57534E]">
-              Grouped by your local calendar day from each concept’s exact{" "}
-              <code className="font-mono-metric">dueAt</code> timestamp.
+              Reviews scheduled each day in your time zone.
             </p>
           </div>
         </div>
@@ -441,7 +430,7 @@ export function DashboardView({
         {/* Extra bottom padding & leading so descenders like the "y" in "Today" are never clipped */}
         <div
           id="review-forecast-chart"
-          className="mt-5 grid h-44 items-end gap-1.5 pb-4"
+          className="mt-5 grid h-44 min-w-[620px] items-end gap-1.5 pb-4"
           style={{
             gridTemplateColumns: `repeat(${forecast.length}, minmax(0, 1fr))`,
           }}
@@ -478,7 +467,7 @@ export function DashboardView({
                   className={`whitespace-nowrap pb-0.5 text-[10px] leading-tight ${
                     day.isToday
                       ? "font-semibold text-[#1F6F50]"
-                      : "text-[#78716C]"
+                      : "text-[#625E57]"
                   }`}
                 >
                   {day.label}
@@ -489,16 +478,16 @@ export function DashboardView({
         </div>
       </section>
 
-      {/* Bottom Grid: Concept Mastery Heatmap + Top Recurring Misconceptions */}
-      <div className="grid gap-6 lg:grid-cols-2">
-        {/* Concept Mastery Breakdown / Heatmap */}
-        <section className="rounded-xl border border-[#E6E1D6] bg-white p-5 shadow-[0_1px_2px_rgba(24,24,27,0.04)]">
+      {/* Bottom Grid: Concept Mastery Heatmap + Mistakes to revisit */}
+      <div className="grid gap-5 min-[900px]:grid-cols-2">
+        {/* Progress by topic / Heatmap */}
+        <section className="rounded-xl border border-[#E6E1D6] bg-white p-4 sm:p-5 shadow-[0_1px_2px_rgba(24,24,27,0.04)]">
           <div className="border-b border-[#EFECE4] pb-3">
-            <h2 className="font-editorial text-lg font-medium text-[#18181B]">
-              Concept Mastery Breakdown
+            <h2 className="font-editorial text-xl font-medium text-[#18181B]">
+              Progress by topic
             </h2>
             <p className="text-xs text-[#57534E]">
-              Click any concept tile to jump directly into an adaptive drill.
+              Choose a topic to practice it now.
             </p>
           </div>
 
@@ -527,7 +516,7 @@ export function DashboardView({
                   onClick={() => onDrillConcept(concept.id)}
                   className={`rounded-lg border p-3 text-left transition hover:border-[#18181B] cursor-pointer ${tileBg}`}
                 >
-                  <div className="flex items-start justify-between gap-2">
+                  <div className="flex flex-wrap items-start justify-between gap-2">
                     <span className="text-xs font-semibold text-[#18181B]">
                       {concept.title}
                     </span>
@@ -541,10 +530,9 @@ export function DashboardView({
                       style={{ width: `${score}%` }}
                     />
                   </div>
-                  <div className="mt-2 flex items-center justify-between font-mono-metric text-[10px] text-[#78716C]">
+                  <div className="mt-2 flex items-center justify-between font-mono-metric text-[10px] text-[#625E57]">
                     <span>
-                      EF {concept.schedule.easinessFactor.toFixed(2)} · Rep{" "}
-                      {concept.schedule.repetitions}
+                      Page {concept.pageNumber}
                     </span>
                     <span>
                       {!status.isDue
@@ -563,21 +551,20 @@ export function DashboardView({
         {/* Top Recurring Misconceptions */}
         <section
           id="recurring-misconceptions-card"
-          className="rounded-xl border border-[#E6E1D6] bg-white p-5 shadow-[0_1px_2px_rgba(24,24,27,0.04)]"
+          className="rounded-xl border border-[#E6E1D6] bg-white p-4 sm:p-5 shadow-[0_1px_2px_rgba(24,24,27,0.04)]"
         >
           <div className="border-b border-[#EFECE4] pb-3">
-            <h2 className="font-editorial text-lg font-medium text-[#18181B]">
-              Top Recurring Misconceptions
+            <h2 className="font-editorial text-xl font-medium text-[#18181B]">
+              Mistakes to revisit
             </h2>
             <p className="text-xs text-[#57534E]">
-              Deduplicated academic misconceptions (off-topic &amp; prompt-injection
-              attempts excluded).
+              Similar mistakes are grouped together so you can spot patterns.
             </p>
           </div>
 
           {recurringMisconceptions.length === 0 ? (
             <div className="py-8 text-center text-sm text-[#57534E]">
-              No recurring academic misconceptions logged yet.
+              No repeated mistakes yet.
             </div>
           ) : (
             <div className="mt-4 space-y-3">
@@ -587,12 +574,12 @@ export function DashboardView({
                   data-misconception-key={item.key}
                   className="rounded-lg border border-[#FECACA] bg-[#FEF2F2]/60 p-3.5"
                 >
-                  <div className="flex items-start justify-between gap-2">
+                  <div className="flex flex-wrap items-start justify-between gap-2">
                     <div className="flex items-center gap-1.5 text-xs font-semibold text-[#991B1B]">
                       <MessageSquareWarning className="h-3.5 w-3.5 shrink-0" />
                       <span>{item.label}</span>
                       {item.isSampleOnly && (
-                        <span className="rounded border border-[#E6E1D6] bg-white px-1.5 py-0.2 text-[10px] font-normal text-[#78716C]">
+                        <span className="rounded border border-[#E6E1D6] bg-white px-1.5 py-0.2 text-[10px] font-normal text-[#625E57]">
                           Sample History
                         </span>
                       )}
@@ -605,7 +592,7 @@ export function DashboardView({
                     <strong>Correction:</strong> {item.correction}
                   </p>
                   <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-[11px] text-[#78716C]">
+                    <span className="text-[11px] text-[#625E57]">
                       Concept: {item.conceptTitles.join(", ")}
                     </span>
                     <button
@@ -613,7 +600,7 @@ export function DashboardView({
                       onClick={() => onDrillConcept(item.conceptIds[0])}
                       className="text-xs font-medium text-[#1D4ED8] hover:underline cursor-pointer"
                     >
-                      Re-drill →
+                      Practice →
                     </button>
                   </div>
                 </div>

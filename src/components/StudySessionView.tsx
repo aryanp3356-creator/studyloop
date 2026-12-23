@@ -77,15 +77,15 @@ const DEPTH_BADGE_STYLES: Record<
   { label: string; className: string }
 > = {
   recall: {
-    label: "Low Mastery · Recall / Define",
+    label: "Recall",
     className: "border-[#E6E1D6] bg-[#FAF8F4] text-[#57534E]",
   },
   explain: {
-    label: "Medium Mastery · Explain / Compare",
+    label: "Explain",
     className: "border-[#DBEAFE] bg-[#EFF6FF] text-[#1D4ED8]",
   },
   apply: {
-    label: "High Mastery · Apply / Edge-Case",
+    label: "Apply",
     className: "border-[#D3E5DC] bg-[#F1F8F4] text-[#166534]",
   },
 };
@@ -219,14 +219,10 @@ export function StudySessionView({
       if (controller.signal.aborted || reqId !== requestIdRef.current) return;
       setQuestionData(generated);
       setQuestionError(null);
-    } catch (err) {
+    } catch {
       if (controller.signal.aborted || reqId !== requestIdRef.current) return;
       setQuestionData(null);
-      setQuestionError(
-        err instanceof Error
-          ? err.message
-          : "Could not generate a question right now."
-      );
+      setQuestionError("Try again in a moment or choose another topic.");
     } finally {
       if (!controller.signal.aborted && reqId === requestIdRef.current) {
         setIsLoadingQuestion(false);
@@ -314,7 +310,7 @@ export function StudySessionView({
       const data = await res.json();
       if (signal?.aborted) return;
       if (!res.ok) {
-        setGradeError(data.error || "Grading failed.");
+        setGradeError("We couldn’t check your answer. Your text is still here. Try again in a moment.");
         return;
       }
 
@@ -344,7 +340,7 @@ export function StudySessionView({
       }
     } catch {
       if (signal?.aborted) return;
-      setGradeError("Network error while grading your explanation.");
+      setGradeError("We couldn’t check your answer. Your text is still here. Try again in a moment.");
     } finally {
       if (!signal?.aborted) setIsGrading(false);
     }
@@ -376,7 +372,7 @@ export function StudySessionView({
       const data = await res.json();
       if (signal?.aborted) return;
       if (!res.ok) {
-        setGradeError(data.error || "Repair grading failed.");
+        setGradeError("We couldn’t check your answer. Your text is still here. Try again in a moment.");
         return;
       }
 
@@ -391,7 +387,7 @@ export function StudySessionView({
       setPhase("final_review");
     } catch {
       if (signal?.aborted) return;
-      setGradeError("Network error while grading repaired explanation.");
+      setGradeError("We couldn’t check your answer. Your text is still here. Try again in a moment.");
     } finally {
       if (!signal?.aborted) setIsGrading(false);
     }
@@ -492,7 +488,7 @@ export function StudySessionView({
     : null;
 
   return (
-    <div className="grid gap-6 lg:grid-cols-[1fr_300px]">
+    <div className="grid gap-5 min-[900px]:grid-cols-[minmax(0,1fr)_260px] xl:grid-cols-[minmax(0,1fr)_300px]">
       {/* Main Study Stage */}
       <div className="space-y-5">
         {!activeConcept ? (
@@ -507,7 +503,7 @@ export function StudySessionView({
               You’re caught up for now
             </h1>
             <p className="mx-auto mt-2 max-w-md text-sm text-[#57534E]">
-              Every concept has an exact SM-2 review timestamp in the future.
+              Nothing else is due right now.
               {soonestUpcoming && (
                 <>
                   {" "}
@@ -541,11 +537,11 @@ export function StudySessionView({
             </div>
           </div>
         ) : (
-          <article className="rounded-xl border border-[#E6E1D6] bg-white p-6 shadow-[0_1px_2px_rgba(24,24,27,0.04)]">
+          <article className="rounded-xl border border-[#E6E1D6] bg-white p-4 sm:p-6 shadow-[0_1px_2px_rgba(24,24,27,0.04)]">
             {/* Card Meta Header */}
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#EFECE4] pb-4">
               <div>
-                <div className="flex flex-wrap items-center gap-2 text-xs text-[#78716C]">
+                <div className="flex flex-wrap items-center gap-2 text-xs text-[#625E57]">
                   <span className="font-medium text-[#57534E]">
                     {activeConcept.deckTitle}
                   </span>
@@ -569,56 +565,28 @@ export function StudySessionView({
                     }
                   </span>
                   {activeConcept.attempts.some((a) => a.isSample) && (
-                      <span className="rounded border border-[#E6E1D6] bg-[#FAF8F4] px-1.5 py-0.5 text-[10px] font-medium text-[#78716C]">
+                      <span className="rounded border border-[#E6E1D6] bg-[#FAF8F4] px-1.5 py-0.5 text-[10px] font-medium text-[#625E57]">
                         Sample History
                       </span>
                     )}
                 </div>
-                <h1 className="mt-1.5 font-editorial text-2xl font-medium tracking-tight text-[#18181B]">
+                <h1 className="mt-2 font-editorial text-2xl sm:text-[1.75rem] font-medium tracking-tight text-[#18181B]">
                   {activeConcept.title}
                 </h1>
               </div>
 
-              {phase !== "final_review" && (
-                <div className="flex items-center gap-2 font-mono-metric text-xs text-[#57534E]">
-                  <span className="rounded-md border border-[#E6E1D6] bg-[#FAF8F4] px-2.5 py-1">
-                    EF {activeConcept.schedule.easinessFactor.toFixed(2)}
-                  </span>
-                  <span className="rounded-md border border-[#E6E1D6] bg-[#FAF8F4] px-2.5 py-1">
-                    Rep {activeConcept.schedule.repetitions}
-                  </span>
-                  {activeConcept.schedule.intervalDays > 0 && (
-                    <span className="rounded-md border border-[#E6E1D6] bg-[#FAF8F4] px-2.5 py-1">
-                      {formatIntervalLabel(activeConcept.schedule.intervalDays)}
-                    </span>
-                  )}
-                </div>
-              )}
             </div>
 
-            {/* Adaptive Misconception Focus Callout */}
-            {phase !== "socratic_repair" && questionData?.targetMisconceptionFocus && (
-              <div className="mt-4 flex items-start gap-2.5 rounded-lg border border-[#FDE68A] bg-[#FFFBEB] px-3.5 py-2.5 text-xs text-[#92400E]">
-                <Target className="mt-0.5 h-4 w-4 shrink-0 text-[#B45309]" />
-                <div>
-                  <span className="font-semibold">
-                    Self-Improving Adaptive Focus:
-                  </span>{" "}
-                  Targeting past misconception —{" "}
-                  <em>“{questionData.targetMisconceptionFocus}”</em>
-                </div>
-              </div>
-            )}
-
             {/* Question Prompt */}
-            <div className="mt-5">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[11px] font-semibold uppercase tracking-wider text-[#78716C]">
-                  {phase === "socratic_repair" ? "One more try" : "Conceptual Prompt"}
+            {phase !== "socratic_repair" && (
+            <div className="mt-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-[#625E57]">
+                  {phase === "answering" ? "Question" : "Your question"}
                 </span>
 
                 {/* Hide source citation & rubric hint during Socratic Repair to prevent answer leaks */}
-                {phase === "answering" ? (
+                {phase === "answering" && questionReady ? (
                   <div className="flex items-center gap-2">
                     <button
                       type="button"
@@ -626,7 +594,7 @@ export function StudySessionView({
                       className="inline-flex items-center gap-1 text-xs font-medium text-[#57534E] transition hover:text-[#18181B] cursor-pointer"
                     >
                       <HelpCircle className="h-3.5 w-3.5" />
-                      {showHint ? "Hide Rubric Focus" : "Rubric Focus"}
+                      {showHint ? "Hide hint" : "Show hint"}
                     </button>
                     <button
                       id="btn-toggle-citation"
@@ -634,7 +602,7 @@ export function StudySessionView({
                       onClick={() => setShowCitation((v) => !v)}
                       className="inline-flex items-center gap-1 text-xs font-medium text-[#1D4ED8] transition hover:underline cursor-pointer"
                     >
-                      Source Quote (p.{activeConcept.pageNumber})
+                      Notes (p.{activeConcept.pageNumber})
                       {showCitation ? (
                         <ChevronUp className="h-3.5 w-3.5" />
                       ) : (
@@ -642,22 +610,13 @@ export function StudySessionView({
                       )}
                     </button>
                   </div>
-                ) : phase === "socratic_repair" ? (
-                  <span className="text-[11px] font-medium text-[#92400E]">
-                    Question and source hidden until feedback
-                  </span>
                 ) : null}
               </div>
 
-              {/* Even a valid "why" question can state the outcome in its premise. */}
-              {phase === "socratic_repair" ? (
-                <p className="mt-2.5 font-editorial text-xl leading-relaxed text-[#18181B]">
-                  Use the hint to revise your explanation in your own words.
-                </p>
-              ) : isLoadingQuestion ? (
-                <div className="mt-3 flex items-center gap-2 py-3 text-sm text-[#78716C]">
+              {isLoadingQuestion || (!questionData && !questionError) ? (
+                <div role="status" className="mt-3 flex items-center gap-2 py-3 text-sm text-[#625E57]">
                   <Loader2 className="h-4 w-4 animate-spin text-[#1F6F50]" />
-                  Calibrating question to your mastery tier…
+                  Preparing your question…
                 </div>
               ) : questionError ? (
                 <div
@@ -669,7 +628,7 @@ export function StudySessionView({
                     <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
                     <div>
                       <div className="font-semibold">
-                        Failed to generate a prompt
+                        We couldn’t load this question
                       </div>
                       <p className="text-xs">{questionError}</p>
                     </div>
@@ -687,7 +646,7 @@ export function StudySessionView({
               ) : (
                 <p
                   id="study-question-text"
-                  className="mt-2.5 font-editorial text-xl leading-relaxed text-[#18181B]"
+                  className="mt-2 font-editorial text-xl leading-snug text-[#18181B]"
                 >
                   {questionData?.question}
                 </p>
@@ -713,11 +672,13 @@ export function StudySessionView({
               )}
             </div>
 
+            )}
+
             {/* PHASE 1: Answering + Confidence Calibration Picker */}
             {phase === "answering" && (
-              <div className="mt-6 space-y-4">
+              <div className="mt-5 space-y-3">
                 <div
-                  className={`rounded-lg border p-3.5 transition ${
+                  className={`rounded-lg border p-3 sm:p-3.5 transition ${
                     confidenceReminder
                       ? "border-[#FCA5A5] bg-[#FEF2F2]"
                       : "border-[#E6E1D6] bg-[#FAF8F4]"
@@ -725,10 +686,7 @@ export function StudySessionView({
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="text-xs font-semibold text-[#18181B]">
-                      Before submitting: How sure are you?{" "}
-                      <span className="font-normal text-[#57534E]">
-                        (Confidence Calibration)
-                      </span>
+                      How sure are you?
                     </span>
                     {confidenceReminder && (
                       <span className="text-xs font-medium text-[#B91C1C]">
@@ -750,7 +708,8 @@ export function StudySessionView({
                             setStudentConfidence(conf);
                             setConfidenceReminder(false);
                           }}
-                          className={`rounded-md border px-2 py-1.5 text-center transition cursor-pointer ${
+                          aria-label={`${conf} ${CONFIDENCE_METADATA[conf].short}`}
+                          className={`min-w-0 rounded-md border px-0.5 py-2 text-center transition cursor-pointer ${
                             active
                               ? "border-[#1F6F50] bg-[#1F6F50] text-white shadow-xs"
                               : "border-[#E6E1D6] bg-white text-[#3F3F46] hover:border-[#C7C0B3]"
@@ -760,8 +719,8 @@ export function StudySessionView({
                             {conf}
                           </div>
                           <div
-                            className={`text-[10px] ${
-                              active ? "text-[#D3E5DC]" : "text-[#78716C]"
+                            className={`hidden text-[11px] min-[480px]:block ${
+                              active ? "text-[#D3E5DC]" : "text-[#625E57]"
                             }`}
                           >
                             {CONFIDENCE_METADATA[conf].short}
@@ -770,12 +729,12 @@ export function StudySessionView({
                       );
                     })}
                   </div>
+                  <div className="mt-1 flex justify-between text-xs text-[#57534E] min-[480px]:hidden"><span>Guessing</span><span>Certain</span></div>
                   <p
                     id="confidence-helper-text"
-                    className="mt-2 text-[11px] text-[#78716C]"
+                    className="mt-2 text-[11px] text-[#625E57]"
                   >
-                    Pick how sure you feel before submitting — confident mistakes get
-                    reviewed sooner.
+                    Choose 1–5. Your grade stays independent, and confident mistakes get reviewed sooner.
                   </p>
                 </div>
 
@@ -785,7 +744,7 @@ export function StudySessionView({
                   </label>
                   <textarea
                     id="textarea-student-answer"
-                    rows={5}
+                    rows={4}
                     disabled={isGrading || !questionReady}
                     value={answerText}
                     onChange={(e) => setAnswerText(e.target.value)}
@@ -795,13 +754,13 @@ export function StudySessionView({
                         handleInitialSubmit();
                       }
                     }}
-                    placeholder="Explain the mechanism in your own words (paraphrasing is encouraged; avoid copying buzzwords without explaining how they work)…"
-                    className="w-full rounded-lg border border-[#E6E1D6] bg-[#FAF8F4] p-3.5 text-sm leading-relaxed text-[#18181B] placeholder:text-[#A8A29E] focus:border-[#1F6F50] focus:bg-white focus:outline-none disabled:opacity-60"
+                    placeholder="Explain how it works in your own words…"
+                    className="w-full rounded-lg border border-[#E6E1D6] bg-[#FAF8F4] p-3.5 text-sm leading-relaxed text-[#18181B] placeholder:text-[#716D65] focus:border-[#1F6F50] focus:bg-white focus:outline-none disabled:opacity-60"
                   />
                 </div>
 
                 {gradeError && (
-                  <div className="rounded-lg border border-[#FCA5A5] bg-[#FEF2F2] px-3.5 py-2.5 text-xs text-[#991B1B]">
+                  <div role="alert" className="rounded-lg border border-[#FCA5A5] bg-[#FEF2F2] px-3.5 py-2.5 text-xs text-[#991B1B]">
                     {gradeError}
                   </div>
                 )}
@@ -814,7 +773,7 @@ export function StudySessionView({
                     className="inline-flex items-center gap-1.5 text-xs font-medium text-[#57534E] transition hover:text-[#18181B] cursor-pointer"
                   >
                     <RefreshCw className="h-3.5 w-3.5" />
-                    New Prompt
+                    New question
                   </button>
 
                   <button
@@ -829,7 +788,7 @@ export function StudySessionView({
                     ) : (
                       <CheckCircle2 className="h-4 w-4" />
                     )}
-                    {isGrading ? "Evaluating Concept…" : "Check Understanding"}
+                    {isGrading ? "Checking your answer…" : "Check answer"}
                   </button>
                 </div>
               </div>
@@ -839,16 +798,16 @@ export function StudySessionView({
             {phase === "socratic_repair" && initialGrading && (
               <div
                 id="socratic-repair-panel"
-                className="mt-6 space-y-4 rounded-xl border border-[#E6DEC8] bg-[#FFFDF8] p-5"
+                className="mt-4 space-y-4 rounded-xl border border-[#E6DEC8] bg-[#FFFDF8] p-4 sm:p-5"
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
                     <RotateCcw className="h-4 w-4 text-[#92400E]" />
                     <h2 className="text-sm font-semibold text-[#18181B]">
-                      Socratic Repair · Try once more with a hint
+                      Try once more with a hint
                     </h2>
                   </div>
-                  <span className="font-mono-metric text-[11px] text-[#78716C]">
+                  <span className="font-mono-metric text-[11px] text-[#625E57]">
                     Confidence {studentConfidence}/5
                   </span>
                 </div>
@@ -877,7 +836,7 @@ export function StudySessionView({
                   </p>
                 </div>
 
-                <p className="text-xs leading-relaxed text-[#78716C]">
+                <p className="text-xs leading-relaxed text-[#625E57]">
                   <span className="font-medium text-[#57534E]">Your first try:</span>{" "}
                   “{answerText}”
                 </p>
@@ -887,7 +846,7 @@ export function StudySessionView({
                     htmlFor="textarea-repair-answer"
                     className="block text-xs font-medium text-[#18181B]"
                   >
-                    Try once more
+                    Your revised answer
                   </label>
                   <textarea
                     id="textarea-repair-answer"
@@ -896,12 +855,12 @@ export function StudySessionView({
                     value={repairAnswerText}
                     onChange={(e) => setRepairAnswerText(e.target.value)}
                     placeholder="Revise your explanation using the hint above…"
-                    className="mt-1.5 w-full rounded-lg border border-[#E6E1D6] bg-white p-3 text-sm leading-relaxed text-[#18181B] placeholder:text-[#A8A29E] focus:border-[#1F6F50] focus:outline-none"
+                    className="mt-1.5 w-full rounded-lg border border-[#E6E1D6] bg-white p-3 text-sm leading-relaxed text-[#18181B] placeholder:text-[#716D65] focus:border-[#1F6F50] focus:outline-none"
                   />
                 </div>
 
                 {gradeError && (
-                  <div className="rounded-lg border border-[#FCA5A5] bg-[#FEF2F2] px-3.5 py-2.5 text-xs text-[#991B1B]">
+                  <div role="alert" className="rounded-lg border border-[#FCA5A5] bg-[#FEF2F2] px-3.5 py-2.5 text-xs text-[#991B1B]">
                     {gradeError}
                   </div>
                 )}
@@ -914,7 +873,7 @@ export function StudySessionView({
                     onClick={handleRevealWithoutRepair}
                     className="text-xs font-medium text-[#57534E] underline-offset-4 transition hover:text-[#18181B] hover:underline cursor-pointer"
                   >
-                    Reveal &amp; Finish
+                    Show feedback
                   </button>
 
                   <button
@@ -929,7 +888,7 @@ export function StudySessionView({
                     ) : (
                       <CheckCircle2 className="h-4 w-4" />
                     )}
-                    {isGrading ? "Re-evaluating…" : "Submit Retry"}
+                    {isGrading ? "Re-evaluating…" : "Check revision"}
                   </button>
                 </div>
               </div>
@@ -941,7 +900,7 @@ export function StudySessionView({
                 {/* Main Calm Verdict Card */}
                 <div
                   id="calibration-result-card"
-                  className={`rounded-xl border p-6 space-y-4 ${
+                  className={`rounded-xl border p-4 sm:p-5 space-y-4 ${
                     liveCalibration?.isBlindSpot
                       ? "border-[#F3C6C6] bg-[#FEF9F9]"
                       : overrideGrade >= 4
@@ -960,7 +919,7 @@ export function StudySessionView({
                       >
                         <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-[#059669]" />
                         <span>
-                          Socratic repair worked:{" "}
+                          After your retry{" "}
                           <span className="font-mono-metric">
                             {initialGrading.grade}/5 → {finalGrading.grade}/5
                           </span>
@@ -1000,9 +959,11 @@ export function StudySessionView({
                     </div>
 
                     {/* Short 1–2 sentence plain-English takeaway */}
-                    <p className="text-sm leading-relaxed text-[#3F3F46]">
-                      {finalGrading.feedbackSummary}
-                    </p>
+                    {!finalGrading.misconceptions.some(m => m.correction && finalGrading.feedbackSummary.includes(m.correction)) && (
+                      <p className="text-sm leading-relaxed text-[#3F3F46]">
+                        {finalGrading.feedbackSummary}
+                      </p>
+                    )}
                   </div>
 
                   {studentConfidence && (
@@ -1132,7 +1093,7 @@ export function StudySessionView({
                               </div>
                               <div
                                 className={`text-[10px] ${
-                                  active ? "text-[#D4D4D8]" : "text-[#78716C]"
+                                  active ? "text-[#D4D4D8]" : "text-[#625E57]"
                                 }`}
                               >
                                 {GRADE_METADATA[g].short}
@@ -1144,7 +1105,7 @@ export function StudySessionView({
 
                       {overrideGrade !== finalGrading.grade && (
                         <div className="flex flex-wrap items-center gap-1.5 pt-1">
-                          <span className="text-[11px] text-[#78716C]">Reason:</span>
+                          <span className="text-[11px] text-[#625E57]">Reason:</span>
                           {OVERRIDE_REASONS.map((reason) => (
                             <button
                               key={reason}
@@ -1174,7 +1135,7 @@ export function StudySessionView({
                     aria-expanded={showTechDetails}
                     className="flex w-full items-center justify-between px-4 py-3 text-left text-xs font-medium text-[#57534E] transition hover:text-[#18181B] cursor-pointer"
                   >
-                    <span>See rubric, source &amp; SM-2 math</span>
+                    <span>See grading, notes and review details</span>
                     {showTechDetails ? (
                       <ChevronUp className="h-4 w-4 shrink-0" />
                     ) : (
@@ -1187,6 +1148,9 @@ export function StudySessionView({
                       id="tech-details-panel"
                       className="space-y-4 border-t border-[#EFECE4] p-4"
                     >
+                      {questionData?.targetMisconceptionFocus && (
+                        <p className="text-sm text-[#57534E]">Past mix-up to revisit · {questionData.targetMisconceptionFocus}</p>
+                      )}
                       {/* Raw SM-2 & Calibration Stats */}
                       <div className="flex flex-wrap items-center gap-2 font-mono-metric text-[11px] text-[#57534E]">
                         <span className="rounded border border-[#E6E1D6] bg-[#FAF8F4] px-2 py-1">
@@ -1229,7 +1193,7 @@ export function StudySessionView({
 
                       {/* Per-Criterion Rubric Evidence Breakdown */}
                       <div className="space-y-2">
-                        <div className="text-[11px] font-semibold uppercase tracking-wider text-[#78716C]">
+                        <div className="text-[11px] font-semibold uppercase tracking-wider text-[#625E57]">
                           {finalGrading.isPromptInjection
                             ? "Off-Topic / Prompt-Injection Guard"
                             : "Per-Criterion Rubric Breakdown"}
@@ -1335,21 +1299,21 @@ export function StudySessionView({
                             : status.hoursUntilDue > 0 &&
                                 status.hoursUntilDue <= 12
                               ? "bg-[#FFFBEB] text-[#B45309]"
-                              : "bg-white text-[#78716C]"
+                              : "bg-white text-[#625E57]"
                       }`}
                     >
                       {status.relativeLabel}
                     </span>
                   </div>
-                  <div className="mt-1.5 flex items-center justify-between text-[11px] text-[#78716C]">
+                  <div className="mt-1.5 flex items-center justify-between text-[11px] text-[#625E57]">
                     <span className="capitalize">
-                      {tier} · p.{concept.pageNumber}
+                      {tier === "high" ? "Strong" : tier === "medium" ? "Building" : "Learning"} · p.{concept.pageNumber}
                       {isSampleOnly ? " · sample" : ""}
                     </span>
                     {hasMisconception && (
                       <span className="inline-flex items-center gap-0.5 text-[#B45309]">
                         <ShieldAlert className="h-3 w-3" />
-                        trap
+                        revisit
                       </span>
                     )}
                   </div>

@@ -163,17 +163,16 @@ export function IngestView({
     <div className="mx-auto max-w-4xl space-y-6">
       {/* Quick-start card */}
       <section className="rounded-xl border border-[#E6E1D6] bg-white p-5 shadow-[0_1px_2px_rgba(24,24,27,0.04)]">
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
           <div>
             <h1 className="font-editorial text-2xl font-medium tracking-tight text-[#18181B]">
-              Ingest Lecture Notes or PDF
+              Add study notes
             </h1>
             <p className="mt-1 text-sm text-[#57534E]">
-              Upload a lecture PDF (page numbers preserved for source citations) or paste
-              notes below. StudyLoop extracts atomic concepts and conceptual rubrics.
+              Upload a PDF or paste your notes. Check the topics and quotes before you start.
             </p>
           </div>
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <div className="flex flex-wrap items-center gap-2">
             <button
               id="btn-load-sample-lecture"
               type="button"
@@ -211,7 +210,7 @@ export function IngestView({
               value={deckTitleHint}
               onChange={(e) => setDeckTitleHint(e.target.value)}
               placeholder="e.g., BIO 204 · Cellular Respiration"
-              className="mt-1.5 w-full rounded-lg border border-[#E6E1D6] bg-[#FAF8F4] px-3 py-2 text-sm text-[#18181B] placeholder:text-[#A8A29E] focus:border-[#1F6F50] focus:bg-white focus:outline-none"
+              className="mt-1.5 w-full rounded-lg border border-[#E6E1D6] bg-[#FAF8F4] px-3 py-2 text-sm text-[#18181B] placeholder:text-[#716D65] focus:border-[#1F6F50] focus:bg-white focus:outline-none"
             />
           </div>
 
@@ -232,7 +231,7 @@ export function IngestView({
               id="btn-upload-pdf"
               type="button"
               onClick={() => fileInputRef.current?.click()}
-              disabled={isParsingPdf}
+              disabled={isParsingPdf || isExtracting}
               className="inline-flex items-center justify-center gap-2 rounded-lg border border-dashed border-[#C7C0B3] bg-[#FAF8F4] px-4 py-2 text-sm font-medium text-[#18181B] transition hover:border-[#1F6F50] hover:bg-[#F3EFE6] disabled:opacity-60 cursor-pointer"
             >
               {isParsingPdf ? (
@@ -307,7 +306,7 @@ export function IngestView({
             onChange={(e) => { setExtractInfo(null); setNotesText(e.target.value); }}
             readOnly={isExtracting || isParsingPdf}
             placeholder="Paste lecture notes or upload a PDF above. Use optional [Page 1], [Page 2] markers to track exact source page citations..."
-            className="mt-1.5 w-full rounded-lg border border-[#E6E1D6] bg-[#FAF8F4] p-3.5 text-sm leading-relaxed text-[#18181B] placeholder:text-[#A8A29E] focus:border-[#1F6F50] focus:bg-white focus:outline-none"
+            className="mt-1.5 w-full rounded-lg border border-[#E6E1D6] bg-[#FAF8F4] p-3.5 text-sm leading-relaxed text-[#18181B] placeholder:text-[#716D65] focus:border-[#1F6F50] focus:bg-white focus:outline-none"
           />
         </div>
 
@@ -327,8 +326,8 @@ export function IngestView({
           </div>
         )}
 
-        <div className="flex items-center justify-between pt-1">
-          <p className="text-xs text-[#78716C]">
+        <div className="flex flex-col gap-3 pt-1 sm:flex-row sm:items-center sm:justify-between">
+          <p className="text-xs text-[#625E57]">
             Use non-sensitive notes. Live grading and extraction send content to the AI provider.
           </p>
           <button
@@ -336,14 +335,14 @@ export function IngestView({
             type="button"
             onClick={handleExtract}
             disabled={isExtracting || isParsingPdf || excess > 0 || !notesText.trim()}
-            className="inline-flex items-center gap-2 rounded-lg bg-[#18181B] px-4 py-2.5 text-sm font-medium text-white transition hover:bg-[#27272A] disabled:opacity-45 cursor-pointer"
+            className="inline-flex shrink-0 justify-center items-center gap-2 rounded-lg bg-[#1F6F50] px-4 py-2.5 text-sm font-medium text-white transition hover:bg-[#27272A] disabled:opacity-45 cursor-pointer"
           >
             {isExtracting ? (
               <Loader2 className="h-4 w-4 animate-spin" />
             ) : (
               <BookOpen className="h-4 w-4" />
             )}
-            {isExtracting ? "Extracting Concepts…" : "Extract Concepts & Rubrics"}
+            {isExtracting ? "Finding topics…" : "Find study topics"}
           </button>
         </div>
       </section>
@@ -356,7 +355,7 @@ export function IngestView({
               <div className="flex items-center gap-2">
                 <CheckCircle2 className="h-4 w-4 text-[#1F6F50]" />
                 <h2 className="font-editorial text-xl font-medium text-[#18181B]">
-                  Extracted {extractInfo.concepts.length} Atomic Concepts
+                  Study topics ({extractInfo.concepts.length})
                 </h2>
                 <span className="rounded-full border border-[#E6E1D6] bg-[#FAF8F4] px-2 py-0.5 font-mono-metric text-[11px] text-[#57534E]">
                   {extractInfo.mode === "live"
@@ -366,8 +365,8 @@ export function IngestView({
               </div>
               <p className="mt-1 text-xs text-[#57534E]">
                 <strong>{extractInfo.deckTitle}</strong> · {extractInfo.mode === "live"
-                  ? "Only excerpts matched to the cited page are shown. Check the rubric before studying."
-                  : "Review the excerpts and rubrics before studying."}
+                  ? "Only excerpts matched to the cited page are shown. Check the key points before studying."
+                  : "Review the quotes and key points before studying."}
               </p>
             </div>
             <button
@@ -404,7 +403,7 @@ export function IngestView({
                     type="button"
                     onClick={() => handleRemoveDraft(concept.id)}
                     title="Remove concept"
-                    className="rounded p-1 text-[#78716C] transition hover:bg-[#EFECE4] hover:text-[#B91C1C] cursor-pointer"
+                    className="rounded p-1 text-[#625E57] transition hover:bg-[#EFECE4] hover:text-[#B91C1C] cursor-pointer"
                   >
                     <Trash2 className="h-4 w-4" />
                   </button>
@@ -414,7 +413,9 @@ export function IngestView({
                   “{concept.sourceQuote}”
                 </blockquote>
 
-                <div className="mt-3 flex flex-wrap gap-1.5">
+                <details className="mt-3">
+                  <summary className="cursor-pointer text-xs font-semibold text-[#1F6F50]">What your answer should cover</summary>
+                  <div className="mt-2 flex flex-wrap gap-1.5">
                   {concept.rubric.map((r) => (
                     <span
                       key={r.id}
@@ -423,7 +424,8 @@ export function IngestView({
                       {r.criterion}
                     </span>
                   ))}
-                </div>
+                  </div>
+                </details>
               </div>
             ))}
           </div>

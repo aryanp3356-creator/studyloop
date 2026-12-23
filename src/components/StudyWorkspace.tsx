@@ -133,7 +133,7 @@ export function StudyWorkspace() {
     const firstDue = selectNextDueConcept(sample, null, now);
     setSelectedConceptId(firstDue?.id ?? null);
     setActiveTab("study");
-    setToast("Loaded OS 301 Sample Lecture (7 concepts across 4 pages).");
+    setToast(null);
   }
 
   function handleResetAll() {
@@ -220,8 +220,8 @@ export function StudyWorkspace() {
       : runtimeBadge.phase === "unavailable"
         ? "AI status unavailable"
         : runtimeBadge.status.mode === "live"
-          ? `Live LLM · ${runtimeBadge.status.provider.toUpperCase()}`
-          : "Demo Mode — Add API key for live LLM";
+          ? `Live · ${runtimeBadge.status.provider.toUpperCase()}`
+          : "Demo Mode";
 
   return (
     <div className="min-h-screen flex flex-col bg-[#FAF8F4] text-[#18181B]">
@@ -236,29 +236,26 @@ export function StudyWorkspace() {
               <span className="font-editorial text-lg font-semibold tracking-tight text-[#18181B]">
                 StudyLoop
               </span>
-              <span className="ml-2 hidden text-xs text-[#78716C] xl:inline">
-                Conceptual SM-2 Tutor
-              </span>
             </div>
           </div>
 
           {/* Primary Tabs */}
           <nav
             aria-label="Workspace sections"
-            className="flex shrink-0 items-center gap-1 rounded-lg border border-[#E6E1D6] bg-white p-1"
+            className="order-last flex w-full items-center justify-between gap-1 rounded-lg min-[850px]:order-none min-[850px]:w-auto border border-[#E6E1D6] bg-white p-1"
           >
             <button
               id="nav-tab-study"
               type="button"
               onClick={() => setActiveTab("study")}
-              className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md px-2.5 py-1.5 text-xs font-medium transition cursor-pointer ${
+              className={`inline-flex flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-md px-1.5 sm:px-3 py-1.5 text-xs font-medium transition cursor-pointer ${
                 activeTab === "study"
                   ? "bg-[#18181B] text-white"
                   : "text-[#57534E] hover:text-[#18181B]"
               }`}
             >
               <BookOpen className="h-3.5 w-3.5" />
-              Study Loop
+              Study
               {concepts.length > 0 && (
                 <span
                   className={`rounded-full px-1.5 py-0.2 font-mono-metric text-[10px] ${
@@ -276,21 +273,21 @@ export function StudyWorkspace() {
               id="nav-tab-ingest"
               type="button"
               onClick={() => setActiveTab("ingest")}
-              className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md px-2.5 py-1.5 text-xs font-medium transition cursor-pointer ${
+              className={`inline-flex flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-md px-1.5 sm:px-3 py-1.5 text-xs font-medium transition cursor-pointer ${
                 activeTab === "ingest"
                   ? "bg-[#18181B] text-white"
                   : "text-[#57534E] hover:text-[#18181B]"
               }`}
             >
               <FilePlus2 className="h-3.5 w-3.5" />
-              Ingest
+              Add notes
             </button>
 
             <button
               id="nav-tab-dashboard"
               type="button"
               onClick={() => setActiveTab("dashboard")}
-              className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md px-2.5 py-1.5 text-xs font-medium transition cursor-pointer ${
+              className={`inline-flex flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-md px-1.5 sm:px-3 py-1.5 text-xs font-medium transition cursor-pointer ${
                 activeTab === "dashboard"
                   ? "bg-[#18181B] text-white"
                   : "text-[#57534E] hover:text-[#18181B]"
@@ -302,7 +299,7 @@ export function StudyWorkspace() {
           </nav>
 
           {/* Runtime Badge & Quick Demo Controls */}
-          <div className="flex shrink-0 items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <button
               id="btn-runtime-status"
               type="button"
@@ -318,12 +315,12 @@ export function StudyWorkspace() {
               {badgeText}
             </button>
 
-            {concepts.length === 0 ? (
+            {!hydrated ? null : concepts.length === 0 ? (
               <button
                 id="btn-header-load-sample"
                 type="button"
                 onClick={handleLoadSampleLecture}
-                className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg bg-[#1F6F50] px-3 py-1.5 text-xs font-medium text-white transition hover:bg-[#195940] cursor-pointer"
+                className="hidden shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg bg-[#1F6F50] px-3 py-1.5 text-xs font-medium text-white transition hover:bg-[#195940] sm:inline-flex cursor-pointer"
               >
                 <Sparkles className="h-3.5 w-3.5" />
                 Load Sample
@@ -333,7 +330,7 @@ export function StudyWorkspace() {
                 id="btn-reset-demo"
                 type="button"
                 onClick={handleResetAll}
-                title="Clear localStorage deck"
+                title="Delete all saved decks and reviews"
                 className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border border-[#E6E1D6] bg-white px-2.5 py-1.5 text-xs font-medium text-[#57534E] transition hover:border-[#C7C0B3] hover:text-[#18181B] cursor-pointer"
               >
                 <RotateCcw className="h-3.5 w-3.5" />
@@ -345,7 +342,7 @@ export function StudyWorkspace() {
       </header>
 
       {/* Main Content */}
-      <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-7 sm:px-6">
+      <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-4 sm:px-6 sm:py-6">
         {storageIssue && (
           <div role="alert" className="mb-5 rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950">
             {storageIssue === "read" ? "Couldn’t read study history. Existing data is untouched. This session won’t be saved."
@@ -392,7 +389,7 @@ export function StudyWorkspace() {
       {toast && (
         <div
           role="status"
-          className="fixed bottom-5 right-5 z-30 rounded-lg border border-[#D3E5DC] bg-[#18181B] px-4 py-2.5 text-xs font-medium text-white shadow-lg"
+          className="pointer-events-none fixed bottom-4 right-4 z-30 max-w-[calc(100vw-2rem)] rounded-lg border border-[#D3E5DC] bg-[#18181B] px-4 py-2.5 text-xs font-medium text-white shadow-lg max-sm:sr-only"
         >
           {toast}
         </div>
