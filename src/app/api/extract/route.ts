@@ -1,9 +1,10 @@
+import { NOTES_LIMIT } from "@/lib/limits";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { extractConcepts } from "@/lib/llm";
 
 const ExtractRequestSchema = z.object({
-  notesText: z.string(),
+  notesText: z.string().trim().max(NOTES_LIMIT),
   deckTitleHint: z.string().optional(),
 });
 
@@ -13,7 +14,7 @@ export async function POST(req: Request) {
     const parsed = ExtractRequestSchema.safeParse(body);
     if (!parsed.success) {
       return NextResponse.json(
-        { error: "Invalid extraction request body." },
+        { error: "Provide lecture notes of up to 28,000 characters per batch." },
         { status: 400 }
       );
     }

@@ -1,12 +1,12 @@
 "use client";
 
+import { ConfidenceDemo, exampleAnswer } from "./ConfidenceDemo";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertCircle,
   AlertTriangle,
   ArrowRight,
   BarChart3,
-  BookMarked,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
@@ -17,9 +17,7 @@ import {
   RefreshCw,
   RotateCcw,
   ShieldAlert,
-  Sparkles,
   Target,
-  Upload,
 } from "lucide-react";
 import {
   classifyCalibration,
@@ -156,6 +154,7 @@ export function StudySessionView({
   const [showAdjustGrade, setShowAdjustGrade] = useState(false);
   const [showTechDetails, setShowTechDetails] = useState(false);
 
+  const example = useRef<StudentConfidence | null>(null);
   const requestIdRef = useRef(0);
   const abortControllerRef = useRef<AbortController | null>(null);
 
@@ -242,9 +241,11 @@ export function StudySessionView({
       if (!active) return;
       setPhase("answering");
       setIsGrading(false);
-      setAnswerText("");
+      const rating = activeConcept?.id === "sample-page-faults" ? example.current : null;
+      example.current = null;
+      setAnswerText(rating ? exampleAnswer : "");
       setRepairAnswerText("");
-      setStudentConfidence(null);
+      setStudentConfidence(rating);
       setConfidenceReminder(false);
       setInitialGrading(null);
       setFinalGrading(null);
@@ -437,46 +438,15 @@ export function StudySessionView({
   // Empty workspace state
   if (concepts.length === 0) {
     return (
-      <div className="mx-auto max-w-2xl rounded-xl border border-[#E6E1D6] bg-white p-10 text-center shadow-[0_1px_2px_rgba(24,24,27,0.04)]">
-        <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full border border-[#D3E5DC] bg-[#F1F8F4] text-[#1F6F50]">
-          <BookMarked className="h-5 w-5" />
-        </div>
-        <h1 className="mt-4 font-editorial text-3xl font-medium tracking-tight text-[#18181B]">
-          Start a focused study loop
-        </h1>
-        <p className="mx-auto mt-2 max-w-md text-sm leading-relaxed text-[#57534E]">
-          Paste lecture notes or upload a PDF to extract atomic concepts with page
-          citations—or load a ready-made Operating Systems lecture in one click.
-        </p>
-        <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
-          <button
-            id="btn-empty-load-sample"
-            type="button"
-            onClick={onLoadSampleLecture}
-            className="inline-flex items-center gap-2 rounded-lg bg-[#1F6F50] px-5 py-2.5 text-sm font-medium text-white shadow-sm transition hover:bg-[#195940] cursor-pointer"
-          >
-            <Sparkles className="h-4 w-4" />
-            Load Sample Lecture (OS 301)
-          </button>
-          <button
-            id="btn-empty-try-bio"
-            type="button"
-            onClick={onTryBiology}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-[#E6E1D6] bg-white px-4 py-2.5 text-sm font-medium text-[#57534E] transition hover:border-[#C7C0B3] hover:text-[#18181B] cursor-pointer"
-          >
-            Try High School Biology
-          </button>
-          <button
-            id="btn-empty-go-ingest"
-            type="button"
-            onClick={onNavigateIngest}
-            className="inline-flex items-center gap-2 rounded-lg border border-[#E6E1D6] bg-[#FAF8F4] px-4 py-2.5 text-sm font-medium text-[#18181B] transition hover:bg-[#F3EFE6] cursor-pointer"
-          >
-            <Upload className="h-4 w-4 text-[#57534E]" />
-            Ingest PDF or Notes
-          </button>
-        </div>
-      </div>
+      <ConfidenceDemo
+        sample={onLoadSampleLecture}
+        biology={onTryBiology}
+        ingest={onNavigateIngest}
+        start={(confidence) => {
+          example.current = confidence;
+          onLoadSampleLecture();
+        }}
+      />
     );
   }
 
@@ -1034,6 +1004,20 @@ export function StudySessionView({
                       {finalGrading.feedbackSummary}
                     </p>
                   </div>
+
+                  {studentConfidence && (
+                    <div id="confidence-comparison" className="grid gap-2 rounded-lg border border-[#E6E1D6] bg-white p-3 text-xs">
+                      {([["Confidence", studentConfidence], [overrideGrade === finalGrading.grade ? "Grade" : "Your override", overrideGrade]] as const).map(([label, value]) => (
+                        <div key={label} className="flex items-center gap-3">
+                          <span className="w-24">{label}</span>
+                          <div className="flex flex-1 gap-1" aria-hidden="true">
+                            {[1,2,3,4,5].map(n => <span key={n} className={`h-2 flex-1 rounded-full ${n > value ? "bg-[#EEECE6]" : label === "Confidence" ? "bg-[#516593]" : "bg-[#1F6F50]"}`} />)}
+                          </div>
+                          <strong>{value}/5</strong>
+                        </div>
+                      ))}
+                    </div>
+                  )}
 
                   {/* Plain-English Misconception + Correction (when missed) */}
                   {finalGrading.misconceptions.length > 0 && (

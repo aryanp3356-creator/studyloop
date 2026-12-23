@@ -1,5 +1,6 @@
 "use client";
 
+import { NOTES_LIMIT } from "@/lib/limits";
 import React, { useRef, useState } from "react";
 import {
   AlertCircle,
@@ -36,6 +37,7 @@ export function IngestView({
   const [notesText, setNotesText] = useState(() =>
     prefillBioToken > 0 ? SAMPLE_BIOLOGY_LECTURE_NOTES : ""
   );
+  const excess = notesText.trim().length - NOTES_LIMIT;
   const [pdfMeta, setPdfMeta] = useState<{
     fileName: string;
     totalPages: number;
@@ -62,6 +64,7 @@ export function IngestView({
   async function handlePdfUpload(file: File) {
     setErrorMsg(null);
     setPdfMeta(null);
+    setExtractInfo(null);
     setIsParsingPdf(true);
 
     try {
@@ -271,6 +274,8 @@ export function IngestView({
                 type="button"
                 onClick={() => {
                   setErrorMsg(null);
+                  setExtractInfo(null);
+                  setPdfMeta(null);
                   setDeckTitleHint("BIO 204 · Cellular Respiration & GPCRs");
                   setNotesText(SAMPLE_BIOLOGY_LECTURE_NOTES);
                 }}
@@ -283,6 +288,8 @@ export function IngestView({
                 type="button"
                 onClick={() => {
                   setErrorMsg(null);
+                  setExtractInfo(null);
+                  setPdfMeta(null);
                   setDeckTitleHint("OS 301 · Virtual Memory");
                   setNotesText(SAMPLE_OS_LECTURE_NOTES);
                 }}
@@ -297,12 +304,19 @@ export function IngestView({
             id="textarea-lecture-notes"
             rows={9}
             value={notesText}
-            onChange={(e) => setNotesText(e.target.value)}
+            onChange={(e) => { setExtractInfo(null); setNotesText(e.target.value); }}
+            readOnly={isExtracting || isParsingPdf}
             placeholder="Paste lecture notes or upload a PDF above. Use optional [Page 1], [Page 2] markers to track exact source page citations..."
             className="mt-1.5 w-full rounded-lg border border-[#E6E1D6] bg-[#FAF8F4] p-3.5 text-sm leading-relaxed text-[#18181B] placeholder:text-[#A8A29E] focus:border-[#1F6F50] focus:bg-white focus:outline-none"
           />
         </div>
 
+        {excess > 0 && (
+          <p role="alert" id="notes-over-limit" className="rounded-lg bg-amber-50 p-3 text-sm text-amber-950">
+            These notes exceed the 28,000 character limit by {excess.toLocaleString()}.
+            Split them into smaller sections and extract each separately. Nothing has been cut.
+          </p>
+        )}
         {errorMsg && (
           <div
             role="alert"
@@ -315,13 +329,13 @@ export function IngestView({
 
         <div className="flex items-center justify-between pt-1">
           <p className="text-xs text-[#78716C]">
-            Untrusted text is isolated inside XML delimiters before extraction.
+            Use non-sensitive notes. Live grading and extraction send content to the AI provider.
           </p>
           <button
             id="btn-extract-concepts"
             type="button"
             onClick={handleExtract}
-            disabled={isExtracting || !notesText.trim()}
+            disabled={isExtracting || isParsingPdf || excess > 0 || !notesText.trim()}
             className="inline-flex items-center gap-2 rounded-lg bg-[#18181B] px-4 py-2.5 text-sm font-medium text-white transition hover:bg-[#27272A] disabled:opacity-45 cursor-pointer"
           >
             {isExtracting ? (
@@ -351,8 +365,9 @@ export function IngestView({
                 </span>
               </div>
               <p className="mt-1 text-xs text-[#57534E]">
-                Deck: <strong>{extractInfo.deckTitle}</strong> · Review citations &
-                rubrics, then add to your SM-2 queue.
+                <strong>{extractInfo.deckTitle}</strong> · {extractInfo.mode === "live"
+                  ? "Only excerpts matched to the cited page are shown. Check the rubric before studying."
+                  : "Review the excerpts and rubrics before studying."}
               </p>
             </div>
             <button

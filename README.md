@@ -5,7 +5,23 @@
 
 **Catch the mistakes you’re sure you got right.** Explain a concept in your own words, compare your confidence with the evidence, and see when to review it.
 
+## Which topic would you skip tonight?
+
+A student with twenty minutes before an exam may skip the topic they feel most certain about. StudyLoop asks for confidence before showing feedback. When an explanation misses the mechanism, that confidence can change the review order.
+
+**What you can verify**
+
+- Change only confidence in the interactive example. A confident miss brings the same low score back 18 hours earlier.
+- Import a lecture. Live extraction keeps an AI excerpt only when it appears on the cited page after whitespace normalization. This verifies the quotation, not the interpretation.
+- Save a review and open the dashboard. The hint summary counts first-attempt blind spots separately from strong retries, excludes seeded history and ignores manual overrides. A better retry shows immediate improvement. Long-term retention still needs testing.
+
 ## Judge quickstart
+
+**30-second walkthrough**
+
+Change confidence from 5 to 2 on the opening example. The same 1/5 grade moves from a six-hour review to one day. Choose 5 again and click **Try this answer** to edit the example and grade it. The preview illustrates the scheduler. The actual grader evaluates the submitted text. If offered a hint, retry or reveal, then compare confidence and grade before saving.
+
+**Manual walkthrough from an empty workspace**
 
 1. Open the [live app](https://studyloop-ruby.vercel.app/) and choose **Load Sample Lecture (OS 301)**. Seven cards include three seeded reviews labeled **Sample History**.
 2. On **Demand Paging & Page Faults**, select **5 Certain** and try “A page fault always means the RAM chip failed.”
@@ -57,6 +73,7 @@ flowchart LR
 ## Honest Limitations
 
 - **Browser-local persistence**: Data is stored in `localStorage` per browser/origin; clearing site data or switching devices starts fresh.
+- **Long lectures**: Split notes longer than 28,000 characters into sections before extracting. StudyLoop flags oversized input without silently discarding later pages.
 - **Scanned-image PDFs require OCR**: `unpdf` extracts embedded selectable text only; image-only PDFs return a clean error instructing the student to run OCR or paste text.
 - **Demo Mode heuristics vs. Live LLM**: Without `GEMINI_API_KEY`, `OPENAI_API_KEY`, or `GROQ_API_KEY`, the local fallback covers core OS/biology paraphrase and misconception patterns—add an API key for open-ended grading across arbitrary subjects.
 

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
   BarChart3,
   BookOpen,
@@ -13,7 +13,7 @@ import {
   X,
 } from "lucide-react";
 import { buildSampleOSDeck } from "@/lib/sample-lectures";
-import { getCardStatus, selectNextDueConcept } from "@/lib/sm2";
+import { getCardStatus, getScheduleDueMs, selectNextDueConcept } from "@/lib/sm2";
 import {
   clearStoredConcepts,
   loadStoredConcepts,
@@ -43,6 +43,7 @@ type RuntimeBadgeState =
 
 export function StudyWorkspace() {
   const [concepts, setConcepts] = useState<StudyConcept[]>([]);
+  const [storageIssue, setStorageIssue] = useState<"read" | "write" | "clear" | null>(null);
   const [hydrated, setHydrated] = useState(false);
   const [activeTab, setActiveTab] = useState<ActiveTab>("study");
   const [selectedConceptId, setSelectedConceptId] = useState<string | null>(null);
@@ -59,7 +60,7 @@ export function StudyWorkspace() {
 
     Promise.resolve().then(() => {
       if (!active) return;
-      const loaded = loadStoredConcepts();
+      const loaded = loadStoredConcepts(() => setStorageIssue("read"));
       setConcepts(loaded);
       const initialDue = selectNextDueConcept(loaded, null, new Date());
       setSelectedConceptId(initialDue?.id ?? null);
@@ -84,9 +85,26 @@ export function StudyWorkspace() {
   }, []);
 
   useEffect(() => {
-    if (!hydrated) return;
-    saveStoredConcepts(concepts);
-  }, [concepts, hydrated]);
+    if (!concepts.length) return;
+    // Refresh derived queues at the next deadline without replacing the active answer.
+    const now = Date.now();
+    let delay = 60_000;
+    for (const card of concepts) {
+      const remaining = getScheduleDueMs(card.schedule) - now;
+      if (remaining > 0) delay = Math.min(delay, remaining);
+    }
+    function refresh() {
+      setConcepts(current => current.slice());
+      const due = selectNextDueConcept(concepts, null, new Date());
+      if (due) setSelectedConceptId(current => current ?? due.id);
+    }
+    const timer = window.setTimeout(refresh, delay + 10);
+    window.addEventListener("focus", refresh);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener("focus", refresh);
+    };
+  }, [concepts]);
 
   useEffect(() => {
     if (!toast) return;
@@ -94,18 +112,24 @@ export function StudyWorkspace() {
     return () => clearTimeout(t);
   }, [toast]);
 
-  const dueCount = useMemo(
-    () => concepts.filter((c) => getCardStatus(c.schedule).isDue).length,
-    [concepts]
-  );
+  const dueCount = concepts.filter(c => getCardStatus(c.schedule).isDue).length;
+
+  function persist(next: StudyConcept[]) {
+    setConcepts(next);
+    // Leave unreadable local data untouched until an explicit reset.
+    if (storageIssue === "read") return false;
+    const ok = saveStoredConcepts(next);
+    setStorageIssue(ok ? null : "write");
+    return ok;
+  }
 
   function handleLoadSampleLecture() {
     const now = new Date();
     const sample = buildSampleOSDeck(now);
-    setConcepts((prev) => {
-      const nonSample = prev.filter((c) => c.deckId !== "deck-sample-os");
-      return [...sample, ...nonSample];
-    });
+    const otherDecks = concepts.filter(c => c.deckId !== "deck-sample-os");
+    if (otherDecks.length !== concepts.length &&
+        !window.confirm("Replace OS 301 and its review history with fresh examples? Your other decks will stay.")) return;
+    persist([...sample, ...otherDecks]);
     const firstDue = selectNextDueConcept(sample, null, now);
     setSelectedConceptId(firstDue?.id ?? null);
     setActiveTab("study");
@@ -113,7 +137,12 @@ export function StudyWorkspace() {
   }
 
   function handleResetAll() {
-    clearStoredConcepts();
+    if (!window.confirm("Delete all decks and review history in this browser? This cannot be undone.")) return;
+    if (!clearStoredConcepts()) {
+      if (storageIssue !== "read") setStorageIssue("clear");
+      return;
+    }
+    setStorageIssue(null);
     setConcepts([]);
     setSelectedConceptId(null);
     setToast("Cleared local study data.");
@@ -124,7 +153,7 @@ export function StudyWorkspace() {
     deckTitle: string
   ) {
     const materialized = materializeExtractedConcepts(drafts, deckTitle);
-    setConcepts((prev) => [...materialized, ...prev]);
+    persist([...materialized, ...concepts]);
     setSelectedConceptId(materialized[0]?.id ?? null);
     setActiveTab("study");
     setToast(
@@ -165,12 +194,12 @@ export function StudyWorkspace() {
         : c
     );
 
-    setConcepts(updatedConcepts);
+    const saved = persist(updatedConcepts);
     // Strictly select only cards whose exact dueAt <= now (never reopen a 6h Blind Spot!)
     const nextDue = selectNextDueConcept(updatedConcepts, payload.conceptId, now);
     setSelectedConceptId(nextDue?.id ?? null);
 
-    setToast("Saved SM-2 schedule & confidence calibration.");
+    setToast(saved ? "Review saved. Schedule updated." : null);
   }
 
   function handleDrillConcept(conceptId: string) {
@@ -317,6 +346,14 @@ export function StudyWorkspace() {
 
       {/* Main Content */}
       <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-7 sm:px-6">
+        {storageIssue && (
+          <div role="alert" className="mb-5 rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950">
+            {storageIssue === "read" ? "Couldn’t read study history. Existing data is untouched. This session won’t be saved."
+              : storageIssue === "clear" ? "Couldn’t clear browser storage. Your session is still open."
+              : "Couldn’t save to this browser. Changes may be lost when you leave."}
+            {storageIssue === "write" && <button className="ml-3 cursor-pointer font-semibold underline" onClick={() => persist(concepts)}>Retry save</button>}
+          </div>
+        )}
         {!hydrated ? (
           <div className="py-12 text-center text-sm text-[#78716C]">
             Loading study workspace…

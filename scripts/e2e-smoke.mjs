@@ -82,6 +82,23 @@ async function main() {
       return el && el.textContent && el.textContent.includes("Demo Mode");
     });
 
+    // The interactive example must reflect actual SM-2 timing.
+    const demo = page.getByRole("region", { name: "Interactive scheduling example" });
+    await demo.getByRole("button", { name: "2", exact: true }).click();
+    assert.match(await page.innerText("#example-interval"), /1 day/);
+    await demo.getByRole("button", { name: "5", exact: true }).click();
+    assert.match(await page.innerText("#example-interval"), /6h/);
+    await page.click("#try-example");
+    await page.waitForSelector("#study-question-text");
+    assert.match(await page.inputValue("#textarea-student-answer"), /hardware failure/);
+    assert.equal(await page.isEnabled("#btn-submit-answer"), true);
+    page.once("dialog", dialog => dialog.dismiss());
+    await page.click("#btn-reset-demo");
+    await page.waitForSelector("#study-question-text");
+    page.once("dialog", dialog => dialog.accept());
+    await page.click("#btn-reset-demo");
+    await page.waitForSelector("#btn-empty-try-bio");
+
     // 2a. Verify "Try High School Biology" button jumps straight into Cell Bio notes
     await page.click("#btn-empty-try-bio");
     await page.waitForSelector("#textarea-lecture-notes");
@@ -320,6 +337,9 @@ async function main() {
 
     // 9. Verify PDF Upload & Concept Extraction still works
     await page.click("#nav-tab-ingest");
+    await page.fill("#textarea-lecture-notes", "a".repeat(28001));
+    await page.waitForSelector("#notes-over-limit");
+    assert.equal(await page.isDisabled("#btn-extract-concepts"), true);
     const pdfBuf = await createSamplePdfBuffer();
     await page.setInputFiles("#input-pdf-upload", {
       name: "os-deadlocks.pdf",
@@ -331,6 +351,14 @@ async function main() {
     await page.waitForSelector("#btn-commit-extracted-deck");
     await page.click("#btn-commit-extracted-deck");
     await page.waitForSelector("#study-question-text");
+
+    await page.evaluate(() => {
+      Storage.prototype.setItem = () => { throw new Error("Storage full"); };
+    });
+    await page.click("#nav-tab-ingest");
+    page.once("dialog", dialog => dialog.accept());
+    await page.click("#btn-load-sample-lecture", { timeout: 5000 });
+    await page.getByRole("alert").filter({ hasText: "Couldn’t save" }).waitFor();
 
     assert.equal(
       consoleErrors.length,

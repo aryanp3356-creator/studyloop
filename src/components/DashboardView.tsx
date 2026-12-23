@@ -13,6 +13,7 @@ import {
   Sparkles,
 } from "lucide-react";
 import {
+  classifyCalibration,
   formatIntervalLabel,
   getCardStatus,
   getMasteryScorePercent,
@@ -68,6 +69,14 @@ export function DashboardView({
     [concepts]
   );
   const calibration = useMemo(() => getCalibrationStats(concepts), [concepts]);
+
+  const personal = concepts.flatMap(card => card.attempts).filter(a =>
+    !a.isSample && !a.isPromptInjection && a.attemptStatus === "graded"
+  );
+  const misses = personal.filter(a =>
+    classifyCalibration(a.studentConfidence, a.initialGradeBeforeRepair ?? a.aiGrade).isBlindSpot
+  );
+  const repaired = misses.filter(a => a.wasRepaired && a.aiGrade >= 4);
 
   if (concepts.length === 0) {
     return (
@@ -165,6 +174,20 @@ export function DashboardView({
           </div>
         </div>
       </section>
+
+      {personal.length > 0 && (
+        <section className="rounded-xl border border-[#D3E5DC] bg-[#F1F8F4] p-5">
+          <h2 className="font-editorial text-xl">What changed after a hint?</h2>
+          <p className="mt-1 text-sm leading-relaxed">
+            Across {personal.length} graded {personal.length === 1 ? "answer" : "answers"}, you
+            had <strong>{misses.length} confident {misses.length === 1 ? "miss" : "misses"}</strong>
+            {misses.length > 0 && <> and brought <strong>{repaired.length}</strong> of those up to 4/5 or higher on retry</>}.
+          </p>
+          <p className="mt-2 text-xs text-[#57534E]">
+            First attempts with confidence ≥ 4 and grade below 3. Excludes seeded history and uses grades before manual adjustments.
+          </p>
+        </section>
+      )}
 
       {/* Main Grid: Due Queue + 4-Quadrant Calibration Matrix */}
       <div className="grid gap-6 lg:grid-cols-2">

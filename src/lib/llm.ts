@@ -224,7 +224,7 @@ OUTPUT FORMAT: Strict JSON matching:
 
   const userPrompt = `${
     deckTitleHint ? `Preferred topic title hint: ${sanitizeForXmlTag(deckTitleHint)}\n` : ""
-  }<lecture_notes>\n${sanitizeForXmlTag(notesText.slice(0, 28_000))}\n</lecture_notes>`;
+  }<lecture_notes>\n${sanitizeForXmlTag(notesText)}\n</lecture_notes>`;
 
   return { systemPrompt, userPrompt };
 }
@@ -275,10 +275,21 @@ export async function extractConcepts(
       };
     }
 
+    const verified = verifiedCitations(trimmed, data.concepts);
+    if (!verified.length) {
+      return {
+        status: "insufficient_input",
+        reason: "No AI excerpts matched their cited pages. Try a shorter passage or check the page markers.",
+        deckTitle: deckTitleHint || "Study Deck",
+        concepts: [],
+        mode: "live",
+        provider,
+      };
+    }
     return {
       status: "ok",
       deckTitle: data.deckTitle || deckTitleHint?.trim() || "Study Deck",
-      concepts: data.concepts.map((c, idx) => ({
+      concepts: verified.map((c, idx) => ({
         id: `concept-${Date.now()}-${idx + 1}`,
         title: c.title,
         summary: c.summary,
@@ -670,7 +681,7 @@ function expandSemanticKeys(text: string): Set<string> {
   return keys;
 }
 
-function heuristicExtractConcepts(notesText: string, deckTitleHint?: string) {
+function splitPages(notesText: string) {
   const pageRegex = /\[Page\s+(\d+)\]/gi;
   const segments: Array<{ pageNumber: number; text: string }> = [];
 
@@ -695,6 +706,24 @@ function heuristicExtractConcepts(notesText: string, deckTitleHint?: string) {
     segments.push({ pageNumber: 1, text: notesText.trim() });
   }
 
+  return segments;
+}
+
+export function verifiedCitations<T extends { sourceQuote: string; pageNumber: number }>(
+  notes: string, drafts: T[]
+): T[] {
+  const normalize = (text: string) => text.trim().replace(/\s+/g, " ");
+  const pages = splitPages(notes).map(page => ({ ...page, text: normalize(page.text) }));
+  return drafts.filter(draft => {
+    const quote = normalize(draft.sourceQuote);
+    return quote.length > 0 && pages.some(page =>
+      page.pageNumber === draft.pageNumber && page.text.includes(quote)
+    );
+  });
+}
+
+function heuristicExtractConcepts(notesText: string, deckTitleHint?: string) {
+  const segments = splitPages(notesText);
   // Break each page into logical paragraphs / topic blocks
   const blocks: Array<{ pageNumber: number; heading: string; body: string }> = [];
   for (const seg of segments) {

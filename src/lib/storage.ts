@@ -33,34 +33,37 @@ export function normalizeStoredConcept(concept: StudyConcept): StudyConcept {
   };
 }
 
-export function loadStoredConcepts(): StudyConcept[] {
+export function loadStoredConcepts(onFailure?: () => void): StudyConcept[] {
   if (typeof window === "undefined") return [];
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return [];
+    if (!Array.isArray(parsed)) throw new Error("Invalid study data");
     return (parsed as StudyConcept[]).map(normalizeStoredConcept);
   } catch {
+    onFailure?.();
     return [];
   }
 }
 
-export function saveStoredConcepts(concepts: StudyConcept[]): void {
-  if (typeof window === "undefined") return;
+export function saveStoredConcepts(concepts: StudyConcept[]): boolean {
+  if (typeof window === "undefined") return false;
   try {
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify(concepts));
+    return true;
   } catch {
-    // Ignore storage quota errors gracefully
+    return false;
   }
 }
 
-export function clearStoredConcepts(): void {
-  if (typeof window === "undefined") return;
+export function clearStoredConcepts(): boolean {
+  if (typeof window === "undefined") return false;
   try {
     window.localStorage.removeItem(STORAGE_KEY);
+    return true;
   } catch {
-    // Ignore
+    return false;
   }
 }
 
